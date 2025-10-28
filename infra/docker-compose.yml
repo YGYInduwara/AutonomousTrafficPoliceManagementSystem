@@ -2,17 +2,47 @@ version: "3.9"
 services:
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: mssql
     environment:
       - ACCEPT_EULA=Y
-      - SA_PASSWORD=Passw0rd!
-    ports:
-      - "1433:1433"
+      - SA_PASSWORD=${MSSQL_SA_PASSWORD}
+    ports: [ "1433:1433" ]
     volumes:
       - mssql-data:/var/opt/mssql
+
   redis:
-    image: redis:7
-    ports: ["6379:6379"]
+    image: redis:7-alpine
+    ports: [ "6379:6379" ]
+
+  api-gateway:
+    build: ./apps/api-gateway
+    env_file: .env
+    depends_on: [ db, redis, f1-evidence, f2-legal-ai, f3-violations, f4-realtime ]
+    ports: [ "${API_GATEWAY_PORT}:8000" ]
+
+  f1-evidence:
+    build: ./apps/f1-evidence
+    env_file: .env
+    volumes:
+      - evidence-store:${EVIDENCE_STORAGE}
+
+  f2-legal-ai:
+    build: ./apps/f2-legal-ai
+    env_file: .env
+
+  f3-violations:
+    build: ./apps/f3-violations
+    env_file: .env
+
+  f4-realtime:
+    build: ./apps/f4-realtime
+    env_file: .env
+
+  web:
+    build: ./apps/web
+    env_file: .env
+    ports: [ "3000:3000" ]
+    depends_on: [ api-gateway ]
 
 volumes:
   mssql-data:
+  evidence-store:
