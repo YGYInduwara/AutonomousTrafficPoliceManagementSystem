@@ -17,7 +17,7 @@ export default function RootLayout({
   const pathname = usePathname()
   
   // Hide header and footer on auth pages
-  const isAuthPage = pathname === "/signin" || pathname === "/signup" || pathname === "/police/dashboard" || pathname === "/police/add-fine" || pathname === "/police/records" || pathname === "/admin/signup" || pathname === "/admin/license-access" || pathname === "/admin/license-locations";
+  const isAuthPage = pathname === "/signin" || pathname === "/signup" || pathname === "/police/dashboard" || pathname === "/police/add-fine" || pathname === "/police/records" || pathname === "/admin/dashboard" || pathname === "/admin/license-access" || pathname === "/admin/license-locations" || pathname === "/user/dashboard";
 
   return (
     <html lang="en">

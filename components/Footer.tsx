@@ -96,11 +96,11 @@ export default function Footer() {
                 <Heart className="w-6 h-6 text-blue-950 fill-blue-950" />
               </div>
               <span className="text-2xl font-bold text-white">
-                WOOFY
+                ATPMS
               </span>
             </Link>
             <p className="text-blue-100 mb-6 leading-relaxed max-w-sm">
-              Your trusted partner in canine health. Powered by AI to help you keep your furry friend healthy, happy, and thriving.
+              Intelligent Traffic Management for Safer Roads.
             </p>
 
             {/* Social Links */}
@@ -197,7 +197,7 @@ export default function Footer() {
         <div className="mt-16 pt-12 border-t border-blue-800">
           <div className="max-w-md">
             <h3 className="text-2xl font-bold text-white mb-4">Stay Updated</h3>
-            <p className="text-blue-100 mb-6">Get the latest tips for your dog's health and wellness.</p>
+            <p className="text-blue-100 mb-6">Get the latest updates and news from ATPMS.</p>
             <form onSubmit={handleSubscribe} className="flex flex-col sm:flex-row gap-2">
               <input
                 type="email"
@@ -241,8 +241,8 @@ export default function Footer() {
               </div>
               <div>
                 <p className="text-sm text-blue-200 mb-1 font-semibold">Email Us</p>
-                <a href="mailto:support@woofy.com" className="text-white font-semibold hover:text-blue-200 transition-colors">
-                  support@woofy.com
+                <a href="mailto:support@atpms.com" className="text-white font-semibold hover:text-blue-200 transition-colors">
+                  support@atpms.com
                 </a>
               </div>
             </div>
@@ -254,7 +254,7 @@ export default function Footer() {
               <div>
                 <p className="text-sm text-blue-200 mb-1 font-semibold">Visit Us</p>
                 <p className="text-white font-semibold">
-                  123 Pet Care St, San Francisco, CA 94102
+                  Colombo
                 </p>
               </div>
             </div>
@@ -279,8 +279,8 @@ export default function Footer() {
         <div className="container mx-auto px-4 py-6">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <p className="text-blue-100 text-sm text-center md:text-left">
-              © {new Date().getFullYear()} WOOFY. All rights reserved. Made with{" "}
-              <Heart className="w-4 h-4 inline text-red-400 fill-red-400" /> for dogs everywhere.
+              © {new Date().getFullYear()} ATPMS. All rights reserved. Made with{" "}
+             
             </p>
             <div className="flex items-center gap-6">
               <Link href="/sitemap" className="text-blue-100 hover:text-white text-sm transition-colors font-medium">

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
-import { verifyPassword, generateToken } from '@/lib/auth';
+import { comparePasswords, generateToken } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,12 +11,12 @@ export async function POST(req: NextRequest) {
 
     if (!email || !password) {
       return NextResponse.json(
-        { error: 'Email and password required' },
+        { error: 'Please provide email and password' },
         { status: 400 }
       );
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
 
     if (!user) {
       return NextResponse.json(
@@ -25,9 +25,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const isPasswordValid = await verifyPassword(password, user.password);
-
-    if (!isPasswordValid) {
+    const passwordMatch = await comparePasswords(password, user.password);
+    if (!passwordMatch) {
       return NextResponse.json(
         { error: 'Invalid credentials' },
         { status: 401 }
@@ -42,17 +41,17 @@ export async function POST(req: NextRequest) {
         token,
         user: {
           id: user._id,
-          email: user.email,
           name: user.name,
+          email: user.email,
           role: user.role,
         },
       },
       { status: 200 }
     );
-  } catch (error) {
-    console.error(error);
+  } catch (error: any) {
+    console.error('Login error:', error);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: error.message || 'Login failed' },
       { status: 500 }
     );
   }

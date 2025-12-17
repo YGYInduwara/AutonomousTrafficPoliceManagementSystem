@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IViolation extends Document {
+  id: string;
   description: string;
   fine_range: {
     min: number;
@@ -13,6 +14,11 @@ export interface IViolation extends Document {
 
 const violationSchema = new Schema<IViolation>(
   {
+    id: {
+      type: String,
+      required: true,
+      unique: true,
+    },
     description: {
       type: String,
       required: true,

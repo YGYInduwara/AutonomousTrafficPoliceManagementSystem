@@ -2,10 +2,48 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import axios from 'axios';
 
 export default function LoginPage() {
-  const [userType, setUserType] = useState<'user' | 'police' | 'admin'>('user');
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [formData, setFormData] = useState({
+    email: '',
+    password: '',
+  });
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const response = await axios.post('/api/auth/login', {
+        email: formData.email,
+        password: formData.password,
+      });
+
+      const { token, user } = response.data;
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(user));
+
+      router.push(`/${user.role}/dashboard`);
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-blue-950 flex relative overflow-hidden">
@@ -68,51 +106,35 @@ export default function LoginPage() {
           <div className="bg-white rounded-[2rem] p-8 sm:p-10 shadow-2xl">
             <div className="text-center mb-8">
               <h2 className="text-3xl font-black text-blue-950">Sign In</h2>
-              <p className="text-blue-800/60 mt-2">Choose your account type to continue</p>
+              <p className="text-blue-800/60 mt-2">Enter your credentials to continue</p>
             </div>
 
-            {/* User Type Selector */}
-            <div className="grid grid-cols-3 gap-2 p-1.5 bg-blue-50 rounded-2xl mb-8">
-              {[
-                { type: 'user', label: 'Citizen', icon: '👤' },
-                { type: 'police', label: 'Police', icon: '👮' },
-                { type: 'admin', label: 'Admin', icon: '⚙️' },
-              ].map((item) => (
-                <button
-                  key={item.type}
-                  onClick={() => setUserType(item.type as typeof userType)}
-                  className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all ${
-                    userType === item.type
-                      ? 'bg-blue-950 text-white shadow-lg'
-                      : 'text-blue-800/60 hover:text-blue-950'
-                  }`}
-                >
-                  <span className="block text-lg mb-1">{item.icon}</span>
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            {error && (
+              <div className="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-xl text-sm">
+                {error}
+              </div>
+            )}
 
-            <form className="space-y-5">
-              {/* Email/NIC Field */}
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Email Field */}
               <div>
                 <label className="block text-sm font-semibold text-blue-950 mb-2">
-                  {userType === 'user' ? 'NIC Number' : 'Email Address'}
+                  Email Address
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                     <svg className="w-5 h-5 text-blue-800/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      {userType === 'user' ? (
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
-                      ) : (
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                      )}
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                     </svg>
                   </div>
                   <input
-                    type={userType === 'user' ? 'text' : 'email'}
-                    placeholder={userType === 'user' ? '200012345678' : 'your@email.com'}
+                    type="email"
+                    name="email"
+                    value={formData.email}
+                    onChange={handleChange}
+                    placeholder="your@email.com"
                     className="w-full pl-12 pr-4 py-4 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none"
+                    required
                   />
                 </div>
               </div>
@@ -128,8 +150,12 @@ export default function LoginPage() {
                   </div>
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
                     placeholder="••••••••"
                     className="w-full pl-12 pr-12 py-4 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none"
+                    required
                   />
                   <button
                     type="button"
@@ -159,15 +185,18 @@ export default function LoginPage() {
               </div>
 
               {/* Submit Button */}
-              <Link
-                href={`/${userType}/dashboard`}
-                className="w-full py-4 bg-blue-950 text-white font-bold rounded-xl hover:bg-blue-900 transition-colors flex items-center justify-center space-x-2 group"
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-4 bg-blue-950 text-white font-bold rounded-xl hover:bg-blue-900 transition-colors flex items-center justify-center space-x-2 group disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span>Sign In as {userType === 'user' ? 'Citizen' : userType === 'police' ? 'Police Officer' : 'Administrator'}</span>
-                <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                </svg>
-              </Link>
+                <span>{loading ? 'Signing in...' : 'Sign In'}</span>
+                {!loading && (
+                  <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                  </svg>
+                )}
+              </button>
             </form>
 
             {/* Sign Up Link */}

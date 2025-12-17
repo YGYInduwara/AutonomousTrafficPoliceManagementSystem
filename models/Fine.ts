@@ -1,29 +1,36 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IFine extends Document {
-  officer_id: mongoose.Types.ObjectId;
   nic: string;
+  driver_name: string;
   phone: string;
   vehicle_number: string;
-  violation_id: mongoose.Types.ObjectId;
+  violation_id?: mongoose.Types.ObjectId;
+  violation_code?: string;
+  violation_name?: string;
   fine_amount: number;
-  status: 'pending' | 'paid' | 'disputed' | 'cancelled';
-  latitude?: number;
-  longitude?: number;
+  latitude?: string;
+  longitude?: string;
   location_address?: string;
   description?: string;
+  officer_id: mongoose.Types.ObjectId;
+  status: 'issued' | 'pending' | 'paid' | 'appealed' | 'cancelled';
   recorded_at: Date;
+  paid_at?: Date;
+  payment_method?: string;
+  notes?: string;
+  createdAt: Date;
   updatedAt: Date;
 }
 
-const fineSchema = new Schema<IFine>(
+const FineSchema = new Schema<IFine>(
   {
-    officer_id: {
-      type: Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-    },
     nic: {
+      type: String,
+      required: true,
+      index: true,
+    },
+    driver_name: {
       type: String,
       required: true,
     },
@@ -34,31 +41,79 @@ const fineSchema = new Schema<IFine>(
     vehicle_number: {
       type: String,
       required: true,
+      uppercase: true,
+      index: true,
     },
     violation_id: {
       type: Schema.Types.ObjectId,
       ref: 'Violation',
-      required: true,
+      required: false,
+      default: null,
+    },
+    violation_code: {
+      type: String,
+      default: undefined,
+      index: true,
+    },
+    violation_name: {
+      type: String,
+      default: undefined,
     },
     fine_amount: {
       type: Number,
       required: true,
     },
+    latitude: {
+      type: String,
+      default: undefined,
+    },
+    longitude: {
+      type: String,
+      default: undefined,
+    },
+    location_address: {
+      type: String,
+      default: undefined,
+    },
+    description: {
+      type: String,
+      default: undefined,
+    },
+    officer_id: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
     status: {
       type: String,
-      enum: ['pending', 'paid', 'disputed', 'cancelled'],
-      default: 'pending',
+      enum: ['issued', 'pending', 'paid', 'appealed', 'cancelled'],
+      default: 'issued',
+      index: true,
     },
-    latitude: Number,
-    longitude: Number,
-    location_address: String,
-    description: String,
     recorded_at: {
       type: Date,
       default: Date.now,
+      index: true,
+    },
+    paid_at: {
+      type: Date,
+      default: undefined,
+    },
+    payment_method: {
+      type: String,
+      default: undefined,
+    },
+    notes: {
+      type: String,
+      default: undefined,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
 
-export default mongoose.models.Fine || mongoose.model<IFine>('Fine', fineSchema);
+const Fine = mongoose.models.Fine || mongoose.model<IFine>('Fine', FineSchema);
+
+export default Fine;

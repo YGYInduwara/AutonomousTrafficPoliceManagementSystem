@@ -7,19 +7,14 @@ export async function POST(req: NextRequest) {
   try {
     await connectDB();
 
-    const { email, password, name, phone, role } = await req.json();
+    const { name, email, password, phone, nic } = await req.json();
 
-    if (!email || !password || !name) {
+    if (!name || !email || !password) {
       return NextResponse.json(
-        { error: 'Email, password, and name required' },
+        { error: 'Please provide name, email, and password' },
         { status: 400 }
       );
     }
-
-    const validRoles = ['user', 'police', 'admin'];
-    const userRole = validRoles.includes(role) ? role : 'user';
-
-    const hashedPassword = await hashPassword(password);
 
     const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
@@ -29,17 +24,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const hashedPassword = await hashPassword(password);
+
     const user = new User({
+      name,
       email: email.toLowerCase(),
       password: hashedPassword,
-      name,
-      phone: phone || undefined,
-      role: userRole,
+      phone,
+      nic,
+      role: 'user',
     });
 
     await user.save();
 
-    const token = generateToken(user._id.toString(), userRole);
+    const token = generateToken(user._id.toString(), user.role);
 
     return NextResponse.json(
       {
@@ -47,17 +45,17 @@ export async function POST(req: NextRequest) {
         token,
         user: {
           id: user._id,
-          email: user.email,
           name: user.name,
+          email: user.email,
           role: user.role,
         },
       },
       { status: 201 }
     );
   } catch (error: any) {
-    console.error(error);
+    console.error('Registration error:', error);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: error.message || 'Registration failed' },
       { status: 500 }
     );
   }

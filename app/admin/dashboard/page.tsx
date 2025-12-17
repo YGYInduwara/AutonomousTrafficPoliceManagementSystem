@@ -11,6 +11,7 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [fines, setFines] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
     totalFines: 0,
     totalAmount: 0,
@@ -19,28 +20,33 @@ export default function AdminDashboard() {
   });
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      router.push('/login');
-      return;
-    }
+    const checkAuth = async () => {
+      const token = localStorage.getItem('token');
+      const userData = localStorage.getItem('user');
 
-    const userData = localStorage.getItem('user');
-    if (userData) {
-      const parsedUser = JSON.parse(userData);
-      if (parsedUser.role !== 'admin') {
-        router.push('/');
+      if (!token || !userData) {
+        router.push('/login');
         return;
       }
-      setUser(parsedUser);
-    }
 
-    fetchFines();
-  }, []);
+      try {
+        const parsedUser = JSON.parse(userData);
+        if (parsedUser.role !== 'admin') {
+          router.push('/login');
+          return;
+        }
+        setUser(parsedUser);
+        fetchFines(token);
+      } catch (error) {
+        router.push('/login');
+      }
+    };
 
-  const fetchFines = async () => {
+    checkAuth();
+  }, [router]);
+
+  const fetchFines = async (token: string) => {
     try {
-      const token = localStorage.getItem('token');
       const response = await axios.get('/api/fines', {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -67,20 +73,46 @@ export default function AdminDashboard() {
         pendingFines: pending,
       });
     } catch (err: any) {
-      console.error(err);
+      console.error('Fetch fines error:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    router.push('/login');
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-950 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-blue-950 font-semibold">Loading dashboard...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
-      <Header />
       <main className="min-h-screen bg-gray-100 py-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="mb-8">
-            <h1 className="text-4xl font-bold text-blue-900">
-              Welcome, {user?.name}
-            </h1>
-            <p className="text-gray-600 mt-2">Administrator Dashboard</p>
+          <div className="flex justify-between items-center mb-8">
+            <div>
+              <h1 className="text-4xl font-bold text-blue-900">
+                Welcome, {user?.name}
+              </h1>
+              <p className="text-gray-600 mt-2">Administrator Dashboard</p>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
+            >
+              Logout
+            </button>
           </div>
 
           {/* Stats Grid */}
@@ -115,10 +147,20 @@ export default function AdminDashboard() {
           </div>
 
           {/* Quick Actions */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <Link
+              href="/admin/policemans"
+              className="bg-blue-950 text-white rounded-lg shadow-lg p-6 hover:shadow-xl transition"
+            >
+              <h3 className="text-lg font-bold mb-2">Manage Officers</h3>
+              <p className="text-sm opacity-90">
+                Create, update, and manage police officers
+              </p>
+            </Link>
+
             <Link
               href="/admin/all-fines"
-              className="bg-gradient-to-br from-blue-900 to-blue-800 text-white rounded-lg shadow-lg p-6 hover:shadow-xl transition"
+              className="bg-blue-950 text-white rounded-lg shadow-lg p-6 hover:shadow-xl transition"
             >
               <h3 className="text-lg font-bold mb-2">View All Fines</h3>
               <p className="text-sm opacity-90">
@@ -128,7 +170,7 @@ export default function AdminDashboard() {
 
             <Link
               href="/admin/locations"
-              className="bg-gradient-to-br from-blue-800 to-blue-700 text-white rounded-lg shadow-lg p-6 hover:shadow-xl transition"
+              className="bg-blue-950 text-white rounded-lg shadow-lg p-6 hover:shadow-xl transition"
             >
               <h3 className="text-lg font-bold mb-2">Violation Map</h3>
               <p className="text-sm opacity-90">
@@ -223,7 +265,6 @@ export default function AdminDashboard() {
           </div>
         </div>
       </main>
-      <Footer />
     </>
   );
 }
