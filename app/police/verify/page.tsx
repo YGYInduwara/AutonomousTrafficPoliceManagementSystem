@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 
 interface LicenseData {
   licenseNumber: string;
@@ -22,17 +23,64 @@ interface LicenseData {
 }
 
 export default function VerifyLicensePage() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchType, setSearchType] = useState<'license' | 'nic'>('license');
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchResult, setSearchResult] = useState<LicenseData | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [recentSearches, setRecentSearches] = useState<string[]>([
-    'B1234567',
-    'B7654321',
-    'B9876543',
-  ]);
+   const router = useRouter();
+   const [sidebarOpen, setSidebarOpen] = useState(false);
+   const [user, setUser] = useState<any>(null);
+   const [pageLoading, setPageLoading] = useState(true);
+   const [searchQuery, setSearchQuery] = useState('');
+   const [searchType, setSearchType] = useState<'license' | 'nic'>('license');
+   const [isSearching, setIsSearching] = useState(false);
+   const [searchResult, setSearchResult] = useState<LicenseData | null>(null);
+   const [notFound, setNotFound] = useState(false);
+   const [recentSearches, setRecentSearches] = useState<string[]>([
+     'B1234567',
+     'B7654321',
+     'B9876543',
+   ]);
+
+   useEffect(() => {
+     const checkAuth = () => {
+       const token = localStorage.getItem('token');
+       const userData = localStorage.getItem('user');
+
+       if (!token || !userData) {
+         router.push('/login');
+         return;
+       }
+
+       try {
+         const parsedUser = JSON.parse(userData);
+         if (parsedUser.role !== 'police') {
+           router.push('/login');
+           return;
+         }
+         setUser(parsedUser);
+       } catch (error) {
+         router.push('/login');
+       } finally {
+         setPageLoading(false);
+       }
+     };
+
+     checkAuth();
+   }, [router]);
+
+   const handleLogout = () => {
+     localStorage.removeItem('token');
+     localStorage.removeItem('user');
+     router.push('/login');
+   };
+
+   if (pageLoading) {
+     return (
+       <div className="min-h-screen flex items-center justify-center bg-blue-50/50">
+         <div className="text-center">
+           <div className="w-16 h-16 border-4 border-blue-950 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+           <p className="text-blue-950 font-semibold">Loading verify license...</p>
+         </div>
+       </div>
+     );
+   }
 
   const menuItems = [
     { name: 'Dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', href: '/police' },
@@ -195,8 +243,8 @@ export default function VerifyLicensePage() {
                 </svg>
               </div>
               <div>
-                <div className="text-white font-semibold">Officer Silva</div>
-                <div className="text-blue-200/60 text-sm">Badge #12345</div>
+                <div className="text-white font-semibold">{user?.name}</div>
+                <div className="text-blue-200/60 text-sm">Police Officer</div>
               </div>
             </div>
           </div>
@@ -221,7 +269,7 @@ export default function VerifyLicensePage() {
           </nav>
 
           <div className="p-4 border-t border-white/10">
-            <div className="bg-white/10 rounded-xl p-4">
+            <div className="bg-white/10 rounded-xl p-4 mb-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-blue-200/60 text-sm">Current Shift</span>
                 <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
@@ -229,6 +277,15 @@ export default function VerifyLicensePage() {
               <div className="text-white font-bold">Day Shift</div>
               <div className="text-blue-200/60 text-sm">06:00 - 14:00</div>
             </div>
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 hover:text-white transition-all"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              <span className="font-medium">Logout</span>
+            </button>
           </div>
         </div>
       </aside>
