@@ -1,0 +1,236 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                    LICENSE VERIFICATION SYSTEM                              ║
+║                     Quick Reference Card for Officers                       ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ HOW TO USE                                                                  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+1. Go to: Verify License (in sidebar menu)
+2. Enter: NIC number (or license number)
+3. Press: Enter or Search button
+4. Review: Driver status and violation history
+5. Act: Issue fine, print, or copy report
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ STATUS INDICATORS                                                           │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┏━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Color     ┃ Penalty Pts   ┃ Meaning                                  ┃
+┣━━━━━━━━━━━╋━━━━━━━━━━━━━━━╋━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
+┃ GREEN  ✓  ┃ 0-3 pts       ┃ Good Standing - Safe to proceed          ┃
+┃ AMBER  ⚠  ┃ 4-5 pts       ┃ Moderate - Monitor closely               ┃
+┃ ORANGE 🚨 ┃ 6-9 pts       ┃ Risky - Extra caution needed             ┃
+┃ RED    ❌ ┃ 10+ pts       ┃ Suspended - DO NOT ALLOW TO DRIVE        ┃
+┗━━━━━━━━━━━┻━━━━━━━━━━━━━━━┻━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ VIOLATION POINTS                                                            │
+└────────────────────────────────────────────────────────────────────────────┘
+
+    Speeding ..................... 4 pts
+    Traffic Signal Violation ...... 5 pts
+    Reckless Driving .............. 6 pts
+    Accident Involved ............. 8 pts
+    Drunk Driving ................. 12 pts (✗ SUSPENSION)
+    Driving Without License ....... 12 pts (✗ SUSPENSION)
+    Using Mobile Phone ............ 3 pts
+    No Seatbelt ................... 3 pts
+    Illegal Parking ............... 2 pts
+    Expired License ............... 4 pts
+    Unregistered Vehicle .......... 6 pts
+    Insurance Expired ............. 3 pts
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ QUICK DECISION TREE                                                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+Driver Status?
+    │
+    ├─ GREEN ✓ → Allow to proceed
+    │            Issue fine only if warranted
+    │
+    ├─ AMBER ⚠ → Review violations
+    │             Issue fine if applicable
+    │             Encourage payment
+    │
+    ├─ ORANGE 🚨 → Be extra cautious
+    │              Review outstanding fines
+    │              Issue fine with scrutiny
+    │
+    └─ RED ❌ → DO NOT ALLOW DRIVING
+               Document suspension status
+               Refer to proper authority
+               Do not issue additional fines
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ AVAILABLE ACTIONS                                                           │
+└────────────────────────────────────────────────────────────────────────────┘
+
+[Issue New Fine]
+  • Pre-fills driver information
+  • Takes you to add-fine page
+  • Disabled for suspended drivers
+  • Best for current violation
+
+[Print Report]
+  • Creates printable summary
+  • Shows all verification data
+  • Good for documentation
+  • Use for records
+
+[Copy Report]
+  • Copies to clipboard
+  • Paste into your notes
+  • Quick reference
+  • Easy to share
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ PENALTY POINT RULES                                                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+                    How Points Add Up
+
+    First Violation:    4 pts  ← Medium severity
+    Second Violation:  +4 pts  ← Total: 8 pts
+    Third Violation:   +6 pts  ← Total: 12 pts (MAX)
+                            ↓
+                    SUSPENSION RISK!
+
+    Points Cap: Maximum 12 points (license protection)
+    Unclassified: 2 points (default for unknown violations)
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ BEFORE ISSUING A FINE                                                       │
+└────────────────────────────────────────────────────────────────────────────┘
+
+   ☐ Search the driver first
+   ☐ Check current status (color)
+   ☐ Review violation history
+   ☐ Check for suspension (red status)
+   ☐ Note any patterns
+   ☐ Make fair decision
+   ☐ Print/save verification
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ WHAT COLORS MEAN FOR YOUR JOB                                               │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ GREEN ✓ - This driver is generally safe and compliant                   ┃
+┃ Action: Normal enforcement. Issue fine if truly warranted.               ┃
+┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
+┃ AMBER ⚠ - This driver has had problems, be more careful                 ┃
+┃ Action: Check violations. Issue fine if applicable. Warn.                ┃
+┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
+┃ ORANGE 🚨 - This driver is risky, many violations                        ┃
+┃ Action: Extra caution. Issue fine. Encourage immediate payment.          ┃
+┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
+┃ RED ❌ - STOP! License is suspended                                      ┃
+┃ Action: DO NOT LET THEM DRIVE. Refer to authority. Document.             ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ COMMON SITUATIONS                                                           │
+└────────────────────────────────────────────────────────────────────────────┘
+
+Situation: First-time speeder
+Status: GREEN ✓
+Action: Issue fine for speeding
+Result: Document and let proceed
+
+Situation: Third fine in 2 years
+Status: AMBER ⚠ (4-5 points)
+Action: Issue fine + warn about pattern
+Result: Encourage payment of old fines
+
+Situation: Multiple violations (6+ total)
+Status: ORANGE 🚨 (6-9 points)
+Action: Issue fine with added scrutiny
+Result: Note pattern, suggest caution in future
+
+Situation: 12+ penalty points
+Status: RED ❌ (SUSPENDED)
+Action: DO NOT ISSUE FINE
+Result: Refer to authorities immediately
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ IMPORTANT REMINDERS                                                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+⚠ ALWAYS search before issuing a fine
+⚠ RED status = DO NOT ALLOW TO DRIVE
+⚠ Use same criteria for all drivers
+⚠ Document your decisions
+⚠ Encourage payment of outstanding fines
+⚠ Refer suspended drivers to proper authority
+⚠ Check for patterns of violations
+
+✓ Use the color codes to guide your decisions
+✓ Print reports for your records
+✓ Save recent searches for follow-ups
+✓ Be fair and consistent
+✓ Use the pre-fill feature when issuing fines
+✓ Note any special circumstances
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ IF SOMETHING GOES WRONG                                                     │
+└────────────────────────────────────────────────────────────────────────────┘
+
+"No records found"
+→ Driver has never been fined before
+→ Check NIC number is correct
+→ Verify number with driver
+
+"Authentication required"
+→ Your session expired
+→ Log out and log back in
+
+"Can't issue fine" (button disabled)
+→ Driver is suspended (RED status)
+→ Contact supervisor for approval
+
+"Error searching"
+→ Check your internet connection
+→ Try again
+→ Contact IT support
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ NIC FORMAT                                                                  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+Format: 12 digits (e.g., 199012345678)
+        ││││──────────── Year of birth (1990)
+        ││ ──────────── Month (01 = Jan)
+        ││ ──────────── Day (23)
+                      ... rest of ID number
+
+Example: 199012345678 = Person born Jan 23, 1990
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ KEYBOARD SHORTCUTS                                                          │
+└────────────────────────────────────────────────────────────────────────────┘
+
+Type NIC/License → Press ENTER → Instant search
+No need to click button!
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ TIPS FOR EFFICIENCY                                                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+1. Use recent searches - Last 5 are saved
+2. Keyboard shortcut - Enter key to search
+3. Copy report - Paste into documentation
+4. Keep open - Use while adding fines
+5. Review history - Look for patterns
+6. Print reports - Save for audits
+7. Be consistent - Same criteria always
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║               Questions? Refer to Quick Start Guide                         ║
+║         Or contact your supervisor for help                                ║
+║                                                                             ║
+║         Last Updated: January 4, 2025                                       ║
+╚════════════════════════════════════════════════════════════════════════════╝

@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Fine from '@/models/Fine';
 import { verifyToken } from '@/lib/auth';
 import { isValidViolationCode, getViolationName, getViolationAmount } from '@/lib/violationMapping';
+import { checkAndSendIncidentWarning } from '@/lib/incidentWarningService';
 import mongoose from 'mongoose';
 
 export async function GET(request: NextRequest) {
@@ -140,12 +141,32 @@ export async function POST(request: NextRequest) {
 
     await fine.save();
 
+    // Check for incident warning (3 incidents in same month)
+    const warningResult = await checkAndSendIncidentWarning(
+      nic,
+      phone,
+      driver_name,
+      violationName,
+      vehicle_number
+    );
+
     return NextResponse.json(
       {
         success: true,
         fine_id: fine._id,
         message: 'Fine recorded successfully',
         fine: fine,
+        warning: warningResult.warned
+          ? {
+              triggered: true,
+              incidentCount: warningResult.count,
+              message:
+                'Warning SMS sent to driver for 3rd incident this month',
+            }
+          : {
+              triggered: false,
+              incidentCount: warningResult.count,
+            },
       },
       { status: 201 }
     );

@@ -1,12 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { generateConciseSMSSummary, FineSummaryData } from '@/lib/fineSummary';
+import { useRouter } from 'next/navigation';
 
 const LocationMap = dynamic(() => import('@/components/LocationMap'), { ssr: false });
 
 export default function AddFine() {
+      const router = useRouter();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [step, setStep] = useState(1);
     const [formData, setFormData] = useState({
@@ -26,14 +29,19 @@ export default function AddFine() {
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+    const [warningTriggered, setWarningTriggered] = useState(false);
+    const [incidentCount, setIncidentCount] = useState(0);
+    const [user, setUser] = useState<any>(null);
+    const [pageLoading, setPageLoading] = useState(true);
 
     const menuItems = [
-        { name: 'Dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', href: '/police/dashboard' },
-        { name: 'Add Fine', icon: 'M12 4v16m8-8H4', active: true, href: '/police/add-fine' },
+        { name: 'Dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', active: true },
+        { name: 'Add Fine', icon: 'M12 4v16m8-8H4', href: '/police/add-fine' },
         { name: 'My Records', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', href: '/police/records' },
-        { name: 'Fine Calculator', icon: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z', href: '/police/calculator' },
+        //{ name: 'Fine Calculator', icon: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z', href: '/police/calculator' },
         { name: 'Verify License', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z', href: '/police/verify' },
         { name: 'Locations', icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z', href: '/police/locations' },
+        { name: 'My Profile', icon: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z', href: '/police/profile' },
     ];
 
     const violationTypes = [
@@ -60,6 +68,33 @@ export default function AddFine() {
         { id: 'lorry', name: 'Lorry / Truck' },
         { id: 'other', name: 'Other' },
     ];
+
+    useEffect(() => {
+        const checkAuth = () => {
+          const token = localStorage.getItem('token');
+          const userData = localStorage.getItem('user');
+    
+          if (!token || !userData) {
+            router.push('/login');
+            return;
+          }
+    
+          try {
+            const parsedUser = JSON.parse(userData);
+            if (parsedUser.role !== 'police') {
+              router.push('/login');
+              return;
+            }
+            setUser(parsedUser);
+          } catch (error) {
+            router.push('/login');
+          } finally {
+            setPageLoading(false);
+          }
+        };
+    
+        checkAuth();
+      }, [router]);
 
     const handleViolationToggle = (violationId: string) => {
         setFormData(prev => ({
@@ -148,12 +183,81 @@ export default function AddFine() {
             }
 
             const result = await response.json();
+            
+            // Check if warning was triggered
+            if (result.warning?.triggered) {
+              setWarningTriggered(true);
+              setIncidentCount(result.warning.incidentCount);
+            }
+            
+            // Send SMS summary to the driver
+            await sendFineSummaryViaSMS();
+            
             setIsSubmitting(false);
             setShowSuccess(true);
         } catch (error) {
             console.error('Error submitting fine:', error);
             alert('Failed to submit fine. Please try again.');
             setIsSubmitting(false);
+        }
+    };
+
+    const sendFineSummaryViaSMS = async () => {
+        try {
+            // Prepare summary data
+            const selectedViolations = formData.violations.map(vId => {
+                const violation = violationTypes.find(v => v.id === vId);
+                return {
+                    id: vId,
+                    name: violation?.name || vId,
+                    amount: violation?.amount || 0,
+                    points: violation?.points || 0,
+                };
+            });
+
+            const totalAmount = selectedViolations.reduce((sum, v) => sum + v.amount, 0);
+            const totalPoints = selectedViolations.reduce((sum, v) => sum + v.points, 0);
+
+            const summaryData: FineSummaryData = {
+                driverName: formData.driverName,
+                nicNumber: formData.nicNumber,
+                vehicleNumber: formData.vehicleNumber,
+                vehicleType: formData.vehicleType,
+                violations: selectedViolations,
+                totalAmount,
+                totalPoints,
+                location: formData.location,
+                latitude: formData.latitude,
+                longitude: formData.longitude,
+                issueDate: new Date(),
+            };
+
+            // Generate SMS message
+            const smsMessage = generateConciseSMSSummary(summaryData);
+
+            // Send SMS
+            const smsResponse = await fetch('/api/send-sms', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    to: formData.driverPhone,
+                    message: smsMessage,
+                }),
+            });
+
+            if (!smsResponse.ok) {
+                const smsError = await smsResponse.json();
+                console.warn('SMS sending failed, but fine was created:', smsError);
+                // Don't fail the entire operation if SMS fails
+            } else {
+                const smsResult = await smsResponse.json();
+                console.log('SMS sent successfully:', smsResult);
+            }
+        } catch (error) {
+            console.error('Error sending SMS summary:', error);
+            // Don't fail the entire operation if SMS fails
         }
     };
 
@@ -181,8 +285,8 @@ export default function AddFine() {
                                 </svg>
                             </div>
                             <div>
-                                <div className="text-white font-semibold">Officer Silva</div>
-                                <div className="text-blue-200/60 text-sm">Badge #12345</div>
+                                <div className="text-white font-semibold">{user?.name}</div>
+                <div className="text-blue-200/60 text-sm">Police Officer</div>
                             </div>
                         </div>
                     </div>
@@ -261,6 +365,25 @@ export default function AddFine() {
                             </div>
                         </div>
 
+                        {warningTriggered && (
+                            <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-6 mb-6">
+                                <div className="flex items-start space-x-3">
+                                    <svg className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                    </svg>
+                                    <div>
+                                        <h3 className="font-bold text-red-900 mb-2">⚠️ Incident Warning Sent</h3>
+                                        <p className="text-sm text-red-800/80 mb-3">
+                                            The driver has now received <strong>{incidentCount}</strong> traffic fines this month. A warning message has been automatically sent to their registered phone number.
+                                        </p>
+                                        <p className="text-xs text-red-800/60">
+                                            The warning includes the NIC number, violation type, and date. The driver has been notified about potential consequences.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         <div className="flex flex-col sm:flex-row gap-3">
                             <button
                                 onClick={() => window.print()}
@@ -274,6 +397,8 @@ export default function AddFine() {
                             <button
                                 onClick={() => {
                                     setShowSuccess(false);
+                                    setWarningTriggered(false);
+                                    setIncidentCount(0);
                                     setStep(1);
                                     setFormData({
                                         nicNumber: '',
@@ -469,7 +594,7 @@ export default function AddFine() {
                                         </div>
 
                                         {/* Quick Verify Button */}
-                                        <div className="bg-blue-50 rounded-xl p-4 flex items-center justify-between">
+                                        {/*<div className="bg-blue-50 rounded-xl p-4 flex items-center justify-between">
                                             <div className="flex items-center space-x-3">
                                                 <svg className="w-5 h-5 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -479,7 +604,7 @@ export default function AddFine() {
                                             <button className="px-4 py-2 bg-blue-950 text-white text-sm font-semibold rounded-lg hover:bg-blue-900 transition-colors">
                                                 Auto-Fill
                                             </button>
-                                        </div>
+                                        </div>*/}
                                     </div>
                                 )}
 

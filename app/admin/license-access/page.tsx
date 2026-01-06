@@ -106,6 +106,7 @@ export default function LicenseAccessPage() {
   const suspendedCount = licenses.filter((l) => l.status === 'suspended').length;
 
   return (
+    
     <>
       <Header />
       <main className="min-h-screen bg-gradient-to-br from-blue-50 to-white py-8">
