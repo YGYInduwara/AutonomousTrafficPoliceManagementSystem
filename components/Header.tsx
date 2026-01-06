@@ -2,7 +2,10 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
+<<<<<<< HEAD
 import { usePathname } from "next/navigation"
+=======
+>>>>>>> origin/development
 import Image from "next/image"
 import { motion, AnimatePresence } from "framer-motion"
 import { useSession, signOut } from "next-auth/react"
@@ -25,9 +28,12 @@ export default function Header() {
   const { data: session, status } = useSession()
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+<<<<<<< HEAD
   const pathname = usePathname()
 
 
+=======
+>>>>>>> origin/development
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null)
   const [userDropdownOpen, setUserDropdownOpen] = useState(false)
 
@@ -85,6 +91,7 @@ export default function Header() {
     { name: "Contact", href: "/contact" },
   ]
 
+<<<<<<< HEAD
   // Hide header on dashboard routes
   if (pathname?.startsWith('/user') || pathname?.startsWith('/police') || pathname?.startsWith('/court')) {
     return null
@@ -97,6 +104,16 @@ export default function Header() {
           ? "bg-white shadow-lg"
           : "bg-white shadow-md"
           }`}
+=======
+  return (
+    <>
+      <header
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+          isScrolled 
+            ? "bg-white shadow-lg" 
+            : "bg-white shadow-md"
+        }`}
+>>>>>>> origin/development
       >
         <nav className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
@@ -125,8 +142,14 @@ export default function Header() {
                   >
                     {item.name}
                     {item.dropdown && (
+<<<<<<< HEAD
                       <ChevronDown className={`w-4 h-4 transition-transform ${activeDropdown === item.name ? 'rotate-180' : ''
                         }`} />
+=======
+                      <ChevronDown className={`w-4 h-4 transition-transform ${
+                        activeDropdown === item.name ? 'rotate-180' : ''
+                      }`} />
+>>>>>>> origin/development
                     )}
                   </Link>
 
@@ -267,8 +290,14 @@ export default function Header() {
                             className="w-full flex items-center justify-between px-4 py-3 text-blue-950 hover:bg-blue-50 rounded-lg transition-colors font-semibold"
                           >
                             <span>{item.name}</span>
+<<<<<<< HEAD
                             <ChevronDown className={`w-5 h-5 transition-transform ${activeDropdown === item.name ? 'rotate-180' : ''
                               }`} />
+=======
+                            <ChevronDown className={`w-5 h-5 transition-transform ${
+                              activeDropdown === item.name ? 'rotate-180' : ''
+                            }`} />
+>>>>>>> origin/development
                           </button>
                           <AnimatePresence>
                             {activeDropdown === item.name && (

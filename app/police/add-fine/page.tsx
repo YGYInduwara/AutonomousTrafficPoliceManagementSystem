@@ -9,7 +9,11 @@ import { useRouter } from 'next/navigation';
 const LocationMap = dynamic(() => import('@/components/LocationMap'), { ssr: false });
 
 export default function AddFine() {
+<<<<<<< HEAD
     const router = useRouter();
+=======
+      const router = useRouter();
+>>>>>>> origin/development
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [step, setStep] = useState(1);
     const [formData, setFormData] = useState({
@@ -71,6 +75,7 @@ export default function AddFine() {
 
     useEffect(() => {
         const checkAuth = () => {
+<<<<<<< HEAD
             const token = localStorage.getItem('token');
             const userData = localStorage.getItem('user');
 
@@ -95,6 +100,32 @@ export default function AddFine() {
 
         checkAuth();
     }, [router]);
+=======
+          const token = localStorage.getItem('token');
+          const userData = localStorage.getItem('user');
+    
+          if (!token || !userData) {
+            router.push('/login');
+            return;
+          }
+    
+          try {
+            const parsedUser = JSON.parse(userData);
+            if (parsedUser.role !== 'police') {
+              router.push('/login');
+              return;
+            }
+            setUser(parsedUser);
+          } catch (error) {
+            router.push('/login');
+          } finally {
+            setPageLoading(false);
+          }
+        };
+    
+        checkAuth();
+      }, [router]);
+>>>>>>> origin/development
 
     const handleViolationToggle = (violationId: string) => {
         setFormData(prev => ({
@@ -183,6 +214,7 @@ export default function AddFine() {
             }
 
             const result = await response.json();
+<<<<<<< HEAD
 
             // Check if warning was triggered
             if (result.warning?.triggered) {
@@ -197,6 +229,18 @@ export default function AddFine() {
                 await sendFineSummaryViaSMS();
             }
 
+=======
+            
+            // Check if warning was triggered
+            if (result.warning?.triggered) {
+              setWarningTriggered(true);
+              setIncidentCount(result.warning.incidentCount);
+            }
+            
+            // Send SMS summary to the driver
+            await sendFineSummaryViaSMS();
+            
+>>>>>>> origin/development
             setIsSubmitting(false);
             setShowSuccess(true);
         } catch (error) {
@@ -206,7 +250,11 @@ export default function AddFine() {
         }
     };
 
+<<<<<<< HEAD
     const sendFineSummaryViaSMS = async (vaultId?: string) => {
+=======
+    const sendFineSummaryViaSMS = async () => {
+>>>>>>> origin/development
         try {
             // Prepare summary data
             const selectedViolations = formData.violations.map(vId => {
@@ -234,7 +282,10 @@ export default function AddFine() {
                 latitude: formData.latitude,
                 longitude: formData.longitude,
                 issueDate: new Date(),
+<<<<<<< HEAD
                 vaultId: vaultId,
+=======
+>>>>>>> origin/development
             };
 
             // Generate SMS message
@@ -291,7 +342,11 @@ export default function AddFine() {
                             </div>
                             <div>
                                 <div className="text-white font-semibold">{user?.name}</div>
+<<<<<<< HEAD
                                 <div className="text-blue-200/60 text-sm">Police Officer</div>
+=======
+                <div className="text-blue-200/60 text-sm">Police Officer</div>
+>>>>>>> origin/development
                             </div>
                         </div>
                     </div>
@@ -760,6 +815,7 @@ export default function AddFine() {
                                         )}
 
                                         {/* React Leaflet Map Component */}
+<<<<<<< HEAD
                                         {typeof window !== 'undefined' && formData.latitude && formData.longitude && (
                                             <LocationMap
                                                 markers={[{
@@ -773,6 +829,14 @@ export default function AddFine() {
                                                 center={[parseFloat(formData.latitude), parseFloat(formData.longitude)]}
                                                 zoom={15}
                                             />
+=======
+                                        {typeof window !== 'undefined' && (
+                                           <LocationMap
+                                               latitude={formData.latitude}
+                                               longitude={formData.longitude}
+                                               location={formData.location}
+                                           />
+>>>>>>> origin/development
                                         )}
 
                                         <div>

@@ -4,7 +4,11 @@ import Fine, { IFine } from '@/models/Fine';
 /**
  * CREATE - Add a new fine
  */
+<<<<<<< HEAD
 export async function createFine(fineData: Omit<IFine, '_id' | 'createdAt' | 'updatedAt'>): Promise<{ fine: IFine; vault?: any }> {
+=======
+export async function createFine(fineData: Omit<IFine, '_id' | 'createdAt' | 'updatedAt'>): Promise<IFine> {
+>>>>>>> origin/development
   try {
     await connectDB();
 
@@ -14,6 +18,7 @@ export async function createFine(fineData: Omit<IFine, '_id' | 'createdAt' | 'up
     });
 
     const savedFine = await fine.save();
+<<<<<<< HEAD
 
     // Create Evidence Vault automatically
     const { createVault } = await import('./vaultOperations');
@@ -38,6 +43,9 @@ export async function createFine(fineData: Omit<IFine, '_id' | 'createdAt' | 'up
       // logic could be added to retry vault creation later
       return { fine: savedFine };
     }
+=======
+    return savedFine;
+>>>>>>> origin/development
   } catch (error) {
     console.error('Error creating fine:', error);
     throw error;
@@ -50,7 +58,11 @@ export async function createFine(fineData: Omit<IFine, '_id' | 'createdAt' | 'up
 export async function getFineById(id: string): Promise<IFine | null> {
   try {
     await connectDB();
+<<<<<<< HEAD
     const fine = await Fine.findById(id).populate('violation_id').populate('officer_id').lean() as unknown as IFine;
+=======
+    const fine = await Fine.findById(id).populate('violation_id').populate('officer_id').lean();
+>>>>>>> origin/development
     return fine;
   } catch (error) {
     console.error('Error fetching fine:', error);

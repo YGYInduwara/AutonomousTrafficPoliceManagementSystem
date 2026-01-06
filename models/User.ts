@@ -1,28 +1,38 @@
 import mongoose from 'mongoose';
 
 export interface IUser extends mongoose.Document {
+<<<<<<< HEAD
   userId: string;
+=======
+>>>>>>> origin/development
   name: string;
   email: string;
   password: string;
   phone?: string;
   nic?: string;
+<<<<<<< HEAD
   badgeNumber?: string;
   role: 'user' | 'police' | 'court' | 'victim' | 'admin';
   isActive: boolean;
   lastLogin?: Date;
+=======
+  role: 'user' | 'police' | 'admin';
+>>>>>>> origin/development
   createdAt: Date;
   updatedAt: Date;
 }
 
 const UserSchema = new mongoose.Schema(
   {
+<<<<<<< HEAD
     userId: {
       type: String,
       required: [true, 'Please provide a userId'],
       unique: true,
       trim: true,
     },
+=======
+>>>>>>> origin/development
     name: {
       type: String,
       required: [true, 'Please provide a name'],
@@ -49,6 +59,7 @@ const UserSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+<<<<<<< HEAD
     badgeNumber: {
       type: String,
       trim: true,
@@ -66,12 +77,23 @@ const UserSchema = new mongoose.Schema(
     lastLogin: {
       type: Date,
     },
+=======
+    role: {
+      type: String,
+      enum: ['user', 'police', 'admin'],
+      default: 'user',
+      required: true,
+    },
+>>>>>>> origin/development
   },
   {
     timestamps: true,
   }
 );
 
+<<<<<<< HEAD
 // Indices are already created by unique: true constraints
 
+=======
+>>>>>>> origin/development
 export default mongoose.models.User || mongoose.model('User', UserSchema);

@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Fine from '@/models/Fine';
+<<<<<<< HEAD
 import Vault from '@/models/Vault';
+=======
+>>>>>>> origin/development
 import { verifyToken } from '@/lib/auth';
 import { isValidViolationCode, getViolationName, getViolationAmount } from '@/lib/violationMapping';
 import { checkAndSendIncidentWarning } from '@/lib/incidentWarningService';
@@ -142,6 +145,7 @@ export async function POST(request: NextRequest) {
 
     await fine.save();
 
+<<<<<<< HEAD
     // Create evidence vault automatically using centralized logic
     const { createVault } = await import('@/lib/vaultOperations');
     let vault;
@@ -164,6 +168,8 @@ export async function POST(request: NextRequest) {
     }
     const vaultId = vault.vaultId;
 
+=======
+>>>>>>> origin/development
     // Check for incident warning (3 incidents in same month)
     const warningResult = await checkAndSendIncidentWarning(
       nic,
@@ -173,6 +179,7 @@ export async function POST(request: NextRequest) {
       vehicle_number
     );
 
+<<<<<<< HEAD
     // Send SMS with vault ID
     const smsMessage = `Your traffic fine (ID: ${fine._id}) has been issued. 
     Fine Amount: LKR ${calculatedFineAmount}
@@ -197,10 +204,13 @@ export async function POST(request: NextRequest) {
       // Don't fail the fine creation if SMS fails
     }
 
+=======
+>>>>>>> origin/development
     return NextResponse.json(
       {
         success: true,
         fine_id: fine._id,
+<<<<<<< HEAD
         vault_id: vaultId,
         message: 'Fine recorded successfully. Evidence vault created.',
         fine: fine,
@@ -215,6 +225,21 @@ export async function POST(request: NextRequest) {
             triggered: false,
             incidentCount: warningResult.count,
           },
+=======
+        message: 'Fine recorded successfully',
+        fine: fine,
+        warning: warningResult.warned
+          ? {
+              triggered: true,
+              incidentCount: warningResult.count,
+              message:
+                'Warning SMS sent to driver for 3rd incident this month',
+            }
+          : {
+              triggered: false,
+              incidentCount: warningResult.count,
+            },
+>>>>>>> origin/development
       },
       { status: 201 }
     );

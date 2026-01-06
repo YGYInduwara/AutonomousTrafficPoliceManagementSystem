@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+<<<<<<< HEAD
 import { NextRequest } from 'next/server';
 
 const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || 'your-access-secret-key';
@@ -12,6 +13,11 @@ export interface JWTPayload {
   role: 'POLICE' | 'VICTIM' | 'COURT';
 }
 
+=======
+
+const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
+
+>>>>>>> origin/development
 export async function hashPassword(password: string): Promise<string> {
   const salt = await bcrypt.genSalt(10);
   return bcrypt.hash(password, salt);
@@ -21,6 +27,7 @@ export async function comparePasswords(password: string, hashedPassword: string)
   return bcrypt.compare(password, hashedPassword);
 }
 
+<<<<<<< HEAD
 export function generateAccessToken(payload: any): string {
   return jwt.sign(payload, JWT_ACCESS_SECRET, { expiresIn: '15m' });
 }
@@ -45,6 +52,8 @@ export function verifyRefreshToken(token: string): any {
   }
 }
 
+=======
+>>>>>>> origin/development
 export function generateToken(userId: string, role: string): string {
   return jwt.sign({ userId, role }, JWT_SECRET, {
     expiresIn: '7d',
@@ -66,6 +75,7 @@ export function decodeToken(token: string): any {
     return null;
   }
 }
+<<<<<<< HEAD
 
 export function getAuthUser(request: NextRequest): any {
   try {
@@ -97,3 +107,5 @@ export function calculateOverdueDays(issuedAt: Date): number {
 export function calculateOverdueAmount(overdueDays: number): number {
   return overdueDays > 0 ? overdueDays * 300 : 0;
 }
+=======
+>>>>>>> origin/development

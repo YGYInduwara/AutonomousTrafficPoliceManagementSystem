@@ -20,7 +20,10 @@ export interface FineSummaryData {
   latitude?: string;
   longitude?: string;
   fineId?: string;
+<<<<<<< HEAD
   vaultId?: string;
+=======
+>>>>>>> origin/development
   issueDate?: Date;
 }
 
@@ -40,7 +43,11 @@ export function generateBriefSMSSummary(data: FineSummaryData): string {
  */
 export function generateDetailedSMSSummary(data: FineSummaryData): string {
   const date = data.issueDate ? new Date(data.issueDate).toLocaleDateString() : new Date().toLocaleDateString();
+<<<<<<< HEAD
 
+=======
+  
+>>>>>>> origin/development
   const summary = `ATPMS TRAFFIC FINE NOTICE
 Date: ${date}
 ${data.fineId ? `Fine ID: ${data.fineId}` : ''}
@@ -75,6 +82,7 @@ Website: www.atpms.gov.lk`;
  */
 export function generateConciseSMSSummary(data: FineSummaryData): string {
   const violations = data.violations.map(v => v.name).join(', ');
+<<<<<<< HEAD
 
   const summary = `TRAFFIC FINE ISSUED
     Vehicle: ${data.vehicleNumber}
@@ -85,6 +93,17 @@ export function generateConciseSMSSummary(data: FineSummaryData): string {
     Evidence Vault ID: ${data.vaultId || 'N/A'}
     
     Report within 7 days. Call 119 for assistance.`;
+=======
+  
+  const summary = `TRAFFIC FINE ISSUED
+Vehicle: ${data.vehicleNumber}
+Violations: ${violations}
+Total Fine: Rs.${data.totalAmount.toLocaleString()}
+Penalty Pts: ${data.totalPoints}
+Location: ${data.location}
+
+Report within 7 days. Call 119 for assistance.`;
+>>>>>>> origin/development
 
   return summary;
 }
@@ -95,7 +114,11 @@ export function generateConciseSMSSummary(data: FineSummaryData): string {
  */
 export function generateFormattedSummary(data: FineSummaryData): string {
   const date = data.issueDate ? new Date(data.issueDate).toLocaleDateString() : new Date().toLocaleDateString();
+<<<<<<< HEAD
 
+=======
+  
+>>>>>>> origin/development
   return `
 ═════════════════════════════════════════════════════
         AUTONOMOUS TRAFFIC POLICE MANAGEMENT SYSTEM
@@ -116,11 +139,19 @@ Vehicle Type:      ${data.vehicleType}
 ─────────────────────────────────────────────────────
 VIOLATIONS RECORDED (${data.violations.length})
 ─────────────────────────────────────────────────────
+<<<<<<< HEAD
 ${data.violations.map((v, i) =>
     `${i + 1}. ${v.name}
    Fine Amount: Rs.${v.amount.toLocaleString()}
    Penalty Points: ${v.points} points`
   ).join('\n\n')}
+=======
+${data.violations.map((v, i) => 
+  `${i + 1}. ${v.name}
+   Fine Amount: Rs.${v.amount.toLocaleString()}
+   Penalty Points: ${v.points} points`
+).join('\n\n')}
+>>>>>>> origin/development
 
 ─────────────────────────────────────────────────────
 LOCATION INFORMATION

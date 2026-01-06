@@ -16,9 +16,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+<<<<<<< HEAD
     const user = await User.findOne({ email: email.toLowerCase(), isActive: true }).select(
       '+password'
     );
+=======
+    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+>>>>>>> origin/development
 
     if (!user) {
       return NextResponse.json(
@@ -35,6 +39,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+<<<<<<< HEAD
     // Update last login
     user.lastLogin = new Date();
     await user.save();
@@ -52,29 +57,44 @@ export async function POST(req: NextRequest) {
 
     const redirectRoute = roleRoutes[user.role] || '/dashboard';
 
+=======
+    const token = generateToken(user._id.toString(), user.role);
+
+>>>>>>> origin/development
     return NextResponse.json(
       {
         success: true,
         token,
         user: {
           id: user._id,
+<<<<<<< HEAD
           userId: user.userId,
+=======
+>>>>>>> origin/development
           name: user.name,
           email: user.email,
           role: user.role,
         },
+<<<<<<< HEAD
         redirectRoute,
+=======
+>>>>>>> origin/development
       },
       { status: 200 }
     );
   } catch (error: any) {
     console.error('Login error:', error);
+<<<<<<< HEAD
     // Return detailed error for debugging
     return NextResponse.json(
       { 
         error: error.message || 'Login failed',
         details: process.env.NODE_ENV === 'development' ? error.toString() : undefined
       },
+=======
+    return NextResponse.json(
+      { error: error.message || 'Login failed' },
+>>>>>>> origin/development
       { status: 500 }
     );
   }
