@@ -31,6 +31,7 @@ export default function AddFine() {
     const [showSuccess, setShowSuccess] = useState(false);
     const [warningTriggered, setWarningTriggered] = useState(false);
     const [incidentCount, setIncidentCount] = useState(0);
+    const [vaultInfo, setVaultInfo] = useState<{ vault_id: string; citizen_access_link: string; citizen_linked: boolean } | null>(null);
     const [user, setUser] = useState<any>(null);
     const [pageLoading, setPageLoading] = useState(true);
 
@@ -183,13 +184,18 @@ export default function AddFine() {
             }
 
             const result = await response.json();
-            
+
             // Check if warning was triggered
             if (result.warning?.triggered) {
               setWarningTriggered(true);
               setIncidentCount(result.warning.incidentCount);
             }
-            
+
+            // Capture vault info from response
+            if (result.vault) {
+              setVaultInfo(result.vault);
+            }
+
             // Send SMS summary to the driver
             await sendFineSummaryViaSMS();
             
@@ -365,6 +371,50 @@ export default function AddFine() {
                             </div>
                         </div>
 
+                        {vaultInfo && (
+                            <div className="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-6 mb-6 text-left">
+                                <div className="flex items-start space-x-3">
+                                    <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center flex-shrink-0">
+                                        <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                        </svg>
+                                    </div>
+                                    <div className="flex-1">
+                                        <h3 className="font-bold text-indigo-900 mb-2">Evidence Vault Created</h3>
+                                        <div className="space-y-2 text-sm">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-indigo-800/70">Vault ID</span>
+                                                <span className="font-mono font-bold text-indigo-900 bg-indigo-100 px-2 py-0.5 rounded">{vaultInfo.vault_id}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-indigo-800/70">Citizen Access</span>
+                                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${vaultInfo.citizen_linked ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                    {vaultInfo.citizen_linked ? 'Linked' : 'Not Registered'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="mt-3 p-3 bg-white rounded-lg border border-indigo-200">
+                                            <p className="text-xs text-indigo-800/60 mb-1">Citizen Access Link</p>
+                                            <div className="flex items-center space-x-2">
+                                                <code className="text-xs text-indigo-900 font-mono flex-1 break-all">{typeof window !== 'undefined' ? window.location.origin : ''}{vaultInfo.citizen_access_link}</code>
+                                                <button
+                                                    onClick={() => {
+                                                        navigator.clipboard.writeText(`${window.location.origin}${vaultInfo.citizen_access_link}`);
+                                                    }}
+                                                    className="p-1.5 bg-indigo-100 rounded-md hover:bg-indigo-200 transition-colors flex-shrink-0"
+                                                    title="Copy link"
+                                                >
+                                                    <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {warningTriggered && (
                             <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-6 mb-6">
                                 <div className="flex items-start space-x-3">
@@ -399,6 +449,7 @@ export default function AddFine() {
                                     setShowSuccess(false);
                                     setWarningTriggered(false);
                                     setIncidentCount(0);
+                                    setVaultInfo(null);
                                     setStep(1);
                                     setFormData({
                                         nicNumber: '',

@@ -1,17 +1,25 @@
-import mongoose from 'mongoose';
+import mongoose, { Schema, Document } from 'mongoose';
 
-export interface IUser extends mongoose.Document {
+export interface IUser extends Document {
   name: string;
   email: string;
   password: string;
   phone?: string;
   nic?: string;
-  role: 'user' | 'police' | 'admin';
+  role: 'user' | 'police' | 'admin' | 'court_staff' | 'judge' | 'lawyer';
+  officerId?: string;
+  department?: string;
+  courtId?: string;
+  barCouncilId?: string;
+  specialization?: string;
+  rating?: number;
+  hourlyRate?: number;
+  isVerified: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
 
-const UserSchema = new mongoose.Schema(
+const UserSchema = new Schema<IUser>(
   {
     name: {
       type: String,
@@ -41,9 +49,44 @@ const UserSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['user', 'police', 'admin'],
+      enum: ['user', 'police', 'admin', 'court_staff', 'judge', 'lawyer'],
       default: 'user',
       required: true,
+    },
+    officerId: {
+      type: String,
+      default: undefined,
+      index: true,
+    },
+    department: {
+      type: String,
+      default: undefined,
+    },
+    courtId: {
+      type: String,
+      default: undefined,
+    },
+    barCouncilId: {
+      type: String,
+      default: undefined,
+    },
+    specialization: {
+      type: String,
+      default: undefined,
+    },
+    rating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+    hourlyRate: {
+      type: Number,
+      default: undefined,
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
     },
   },
   {
@@ -51,4 +94,4 @@ const UserSchema = new mongoose.Schema(
   }
 );
 
-export default mongoose.models.User || mongoose.model('User', UserSchema);
+export default mongoose.models.User || mongoose.model<IUser>('User', UserSchema);
