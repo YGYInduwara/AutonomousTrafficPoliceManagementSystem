@@ -15,6 +15,7 @@ export interface IUser extends Document {
   rating?: number;
   hourlyRate?: number;
   isVerified: boolean;
+  language_preference?: 'en' | 'si' | 'ta';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -87,6 +88,11 @@ const UserSchema = new Schema<IUser>(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    language_preference: {
+      type: String,
+      enum: ['en', 'si', 'ta'],
+      default: 'en',
     },
   },
   {
