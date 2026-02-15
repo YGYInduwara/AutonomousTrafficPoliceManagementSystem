@@ -1,4 +1,4 @@
-"use client"
+'use client'
 
 import Header from "@/components/Header"
 import Footer from "@/components/Footer"
@@ -32,17 +32,13 @@ export default function LocaleLayout({
 
   return (
     <NextIntlClientProvider locale={locale}>
-      <html lang={locale}>
-        <body>
-          <div className="min-h-screen flex flex-col">
-            {!isAuthPage && <Header />}
-            <main>
-              {children}
-            </main>
-            {!isAuthPage && <Footer />}
-          </div>
-        </body>
-      </html>
+      <div className="min-h-screen flex flex-col">
+        {!isAuthPage && <Header />}
+        <main className="flex-1">
+          {children}
+        </main>
+        {!isAuthPage && <Footer />}
+      </div>
     </NextIntlClientProvider>
   )
 }
