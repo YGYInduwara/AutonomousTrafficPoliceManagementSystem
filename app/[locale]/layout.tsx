@@ -1,44 +1,29 @@
-'use client'
+import { ReactNode } from 'react'
+import { getMessages } from '@/i18n'
+import LocaleLayoutClient from './layout-client'
 
-import Header from "@/components/Header"
-import Footer from "@/components/Footer"
-import { usePathname } from "next/navigation"
-import { NextIntlClientProvider } from "next-intl"
-import { ReactNode } from "react"
-
-type Props = {
+type LocaleLayoutProps = {
   children: ReactNode
   params: {
     locale: string
   }
 }
 
-export default function LocaleLayout({
+export async function generateMetadata({ params }: LocaleLayoutProps) {
+  return {
+    title: 'ATPMS - Traffic Management System',
+  }
+}
+
+export default async function LocaleLayout({
   children,
   params: { locale },
-}: Props) {
-  const pathname = usePathname()
-
-  // Hide header and footer on auth pages
-  const isAuthPage =
-    pathname?.includes("/signin") ||
-    pathname?.includes("/signup") ||
-    pathname?.includes("/dashboard") ||
-    pathname?.includes("/add-fine") ||
-    pathname?.includes("/calculator") ||
-    pathname?.includes("/verify") ||
-    pathname?.includes("/profile") ||
-    pathname?.includes("/records")
+}: LocaleLayoutProps) {
+  const messages = await getMessages(locale)
 
   return (
-    <NextIntlClientProvider locale={locale}>
-      <div className="min-h-screen flex flex-col">
-        {!isAuthPage && <Header />}
-        <main className="flex-1">
-          {children}
-        </main>
-        {!isAuthPage && <Footer />}
-      </div>
-    </NextIntlClientProvider>
+    <LocaleLayoutClient locale={locale} messages={messages}>
+      {children}
+    </LocaleLayoutClient>
   )
 }
