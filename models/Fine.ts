@@ -19,6 +19,10 @@ export interface IFine extends Document {
   paid_at?: Date;
   payment_method?: string;
   notes?: string;
+  is_deleted?: boolean;
+  deleted_at?: Date;
+  deletion_reason?: string;
+  deleted_by?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -106,6 +110,24 @@ const FineSchema = new Schema<IFine>(
     },
     notes: {
       type: String,
+      default: undefined,
+    },
+    is_deleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    deleted_at: {
+      type: Date,
+      default: undefined,
+    },
+    deletion_reason: {
+      type: String,
+      default: undefined,
+    },
+    deleted_by: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
       default: undefined,
     },
   },

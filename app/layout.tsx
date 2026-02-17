@@ -16,9 +16,9 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
-  
+
   // Hide header and footer on auth pages
-  const isAuthPage = pathname === "/signin" || pathname === "/signup" || pathname === "/police/dashboard" || pathname === "/police/add-fine" || pathname === "/police/calculator"  || pathname === "/police/verify" || pathname === "/police/locations" || pathname === "/police/profile" || pathname === "/police/records" || pathname === "/admin/dashboard" || pathname === "/admin/policemans"  || pathname === "/admin/license-access" || pathname === "/admin/license-locations" || pathname === "/admin/fines" || pathname === "/user/dashboard" || pathname === "/user/fines" ;
+  const isAuthPage = pathname === "/signin" || pathname === "/signup" || pathname === "/police/dashboard" || pathname === "/police/add-fine" || pathname === "/police/calculator" || pathname === "/police/verify" || pathname === "/police/locations" || pathname === "/police/profile" || pathname === "/police/records" || pathname === "/admin/dashboard" || pathname === "/admin/policemans" || pathname === "/admin/license-access" || pathname === "/admin/license-locations" || pathname === "/admin/fines" || pathname === "/user/dashboard" || pathname === "/user/fines" || pathname === "/admin/policemans" || pathname === "/admin/duty-assignments" || pathname === "/admin/locations" || pathname === "/admin/all-fines";
 
   return (
     <html lang="en">

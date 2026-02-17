@@ -27,9 +27,15 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ message: 'Access denied' }, { status: 403 });
         }
 
-        // Fetch all fines with officer information
-        const fines = await Fine.find()
-            .populate('officer_id', 'name email')
+        // Fetch all non-deleted fines with officer information
+        // Use $ne to also include fines where is_deleted is not set (for backward compatibility)
+        const fines = await Fine.find({ 
+            $or: [
+                { is_deleted: false },
+                { is_deleted: { $exists: false } }
+            ]
+        })
+            .populate('officer_id', 'name police_station')
             .sort({ recorded_at: -1 })
             .lean();
 
@@ -39,7 +45,7 @@ export async function GET(request: NextRequest) {
             officer: fine.officer_id ? {
                 _id: fine.officer_id._id,
                 name: fine.officer_id.name,
-                email: fine.officer_id.email,
+                police_station: fine.officer_id.police_station,
             } : null,
         }));
 

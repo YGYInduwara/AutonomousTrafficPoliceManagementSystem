@@ -7,6 +7,7 @@ export interface IUser extends mongoose.Document {
   phone?: string;
   nic?: string;
   role: 'user' | 'police' | 'admin';
+  police_station?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,6 +45,10 @@ const UserSchema = new mongoose.Schema(
       enum: ['user', 'police', 'admin'],
       default: 'user',
       required: true,
+    },
+    police_station: {
+      type: String,
+      trim: true,
     },
   },
   {

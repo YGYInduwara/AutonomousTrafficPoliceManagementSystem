@@ -26,6 +26,7 @@ export default function AdminDashboard() {
     { name: 'Manage Fines', href: '/admin/fines', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
     { name: 'All Fines', href: '/admin/all-fines', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
     { name: 'Violation Map', href: '/admin/locations', icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z' },
+    { name: 'Duty Assignments', href: '/admin/duty-assignments', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
   ];
 
   useEffect(() => {
@@ -242,6 +243,16 @@ export default function AdminDashboard() {
               <h3 className="text-lg font-bold mb-2">Violation Map</h3>
               <p className="text-sm opacity-90">
                 View all violations on an interactive map
+              </p>
+            </Link>
+
+            <Link
+              href="/admin/duty-assignments"
+              className="bg-blue-950 text-white rounded-lg shadow-lg p-6 hover:shadow-xl transition"
+            >
+              <h3 className="text-lg font-bold mb-2">Duty Assignments</h3>
+              <p className="text-sm opacity-90">
+                Assign officers to high-risk areas and send SMS notifications
               </p>
             </Link>
           </div>

@@ -17,7 +17,8 @@ import {
   User,
   Settings,
   LogOut,
-  Zap
+  Zap,
+  Star
 } from "lucide-react"
 
 export default function Header() {
@@ -95,7 +96,7 @@ export default function Header() {
             {/* Logo */}
             <Link href="/" className="flex items-center gap-3 group">
               <div className="w-10 h-10 bg-gradient-to-br from-blue-950 to-blue-900 rounded-xl flex items-center justify-center shadow-lg">
-                <Heart className="w-6 h-6 text-white fill-white" />
+                <Star className="w-6 h-6 text-white fill-white" />
               </div>
               <span className="text-2xl font-bold text-blue-950">
                 ATPMS
@@ -197,12 +198,12 @@ export default function Header() {
                 </div>
               ) : (
                 <>
-                  <Link
+                  {/* <Link
                     href="/signin"
                     className="px-6 py-2 text-blue-950 font-semibold hover:text-blue-600 transition-colors"
                   >
                     Sign In
-                  </Link>
+                  </Link> */}
                   <Link
                     href="/signup"
                     className="px-6 py-3 bg-gradient-to-r from-blue-950 to-blue-900 text-white font-semibold rounded-lg hover:shadow-lg transition-all transform hover:scale-105"

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import Link from 'next/link';
 
 export default function AllFinesPage() {
   const router = useRouter();
@@ -13,6 +14,7 @@ export default function AllFinesPage() {
   const [selectedFine, setSelectedFine] = useState<any>(null);
   const [filterStatus, setFilterStatus] = useState('all');
 
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -62,7 +64,14 @@ export default function AllFinesPage() {
         return 'bg-gray-100 text-gray-800';
     }
   };
-
+const menuItems = [
+    { name: 'Dashboard', href: '/admin/dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'},
+    { name: 'Manage Officers', href: '/admin/policemans', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3a6 6 0 010-12h12a6 6 0 010 12z' },
+    { name: 'Manage Fines', href: '/admin/fines', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
+    { name: 'All Fines', href: '/admin/all-fines', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', active: true  },
+    { name: 'Violation Map', href: '/admin/locations', icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z' },
+    { name: 'Duty Assignments', href: '/admin/duty-assignments', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
+  ];
   const filteredFines =
     filterStatus === 'all'
       ? fines
@@ -74,10 +83,35 @@ export default function AllFinesPage() {
   );
 
   return (
-    <>
-      <Header />
+    < div className="min-h-screen flex flex-row">
+<aside className={`${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative lg:w-64`}>
+        <div className="p-6 border-b border-blue-800">
+          <h1 className="text-2xl font-bold">Admin Panel</h1>
+          <p className="text-blue-200 text-sm">Traffic Management System</p>
+        </div>
+        <nav className="p-6 space-y-2">
+          {menuItems.map((item, index) => (
+            <Link
+              key={index}
+              href={item.href}
+              className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition ${
+                item.active
+                  ? 'bg-blue-800 text-white'
+                  : 'text-blue-100 hover:bg-blue-800'
+              }`}
+            >
+              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                <path d={item.icon} />
+              </svg>
+              <span className="font-medium">{item.name}</span>
+            </Link>
+          ))}
+        </nav>
+      </aside>
       <main className="min-h-screen bg-gray-100 py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className=" mx-auto px-4 sm:px-6 lg:px-8">
           <div className="bg-white rounded-lg shadow-lg p-8">
             <div className="flex justify-between items-center mb-6">
               <div>
@@ -278,7 +312,6 @@ export default function AllFinesPage() {
           )}
         </div>
       </main>
-      <Footer />
-    </>
+    </div>
   );
 }
