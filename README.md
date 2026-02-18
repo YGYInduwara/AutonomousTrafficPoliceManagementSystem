@@ -1,5 +1,3 @@
-# AutonomousTrafficPoliceManagementSystem
-Autonomous Traffic Police Management System for Sri Lanka Traffic Police Department
 # Autonomous Traffic Police Management System (ATPMS) 
 
 ## AI-Driven Framework for Decentralized Evidence Management, Legal Intelligence, and Traffic Safety
