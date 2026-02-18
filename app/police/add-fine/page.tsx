@@ -805,14 +805,20 @@ export default function AddFine() {
                                             </div>
                                         )}
 
-                                        {/* React Leaflet Map Component */}
-                                        {typeof window !== 'undefined' && (
+
+                                        {typeof window !== 'undefined' && formData.latitude && formData.longitude && (
                                            <LocationMap
-                                               latitude={formData.latitude}
-                                               longitude={formData.longitude}
-                                               location={formData.location}
+                                               markers={[{
+                                                   id: 'violation-location',
+                                                   lat: parseFloat(formData.latitude),
+                                                   lng: parseFloat(formData.longitude),
+                                                   title: formData.location || 'Violation Location',
+                                                   type: 'incident' as const,
+                                                   color: '#ef4444',
+                                               }]}
                                            />
                                         )}
+
 
                                         <div>
                                             <label className="block text-sm font-semibold text-blue-950 mb-2">Additional Notes</label>

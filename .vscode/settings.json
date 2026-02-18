@@ -1,3 +1,9 @@
 {
-    "claudeCode.useTerminal": true
+    "claudeCode.useTerminal": true,
+    "chat.tools.terminal.autoApprove": {
+        "/^python3 << 'PYTHON_SCRIPT'\nimport os\nimport re\nfrom pathlib import Path\n\napi_dir = Path\\(\"/cygdrive/c/Users/yasharai/Downloads/AutonomousTrafficPoliceManagementSystem/app/api\"\\)\nroute_files = list\\(api_dir\\.rglob\\(\"route\\.ts\"\\)\\)\n\nfor route_file in route_files:\n    with open\\(route_file, 'r', encoding='utf-8'\\) as f:\n        content = f\\.read\\(\\)\n    \n    original_content = content\n    \n    # Fix export async function patterns with params\n    # Pattern 1: \\{ params \\}: \\{ params: \\{ id: string \\} \\}\n    content = re\\.sub\\(\n        r'\\{ params \\}: \\\\\\{ params: \\\\\\{\\(\\[\\^\\}\\]\\+\\)\\\\\\} \\\\\\}',\n        r'\\{ params \\}: \\{ params: Promise<\\{\\\\1\\}> \\}',\n        content\n    \\)\n    \n    # Pattern 2: Add const \\{ id \\} = await params; after function opening\n    # Find all functions with Promise<\\{id: string\\}> params\n    content = re\\.sub\\(\n        r'\\(export async function \\\\w\\+\\\\\\(\\[\\^\\)\\]\\*params: Promise<\\{ id: string \\}>\\.\\*\\?\\\\n\\\\s\\*\\)\\\\\\{\\(\\\\n\\\\s\\*try\\\\s\\*\\\\\\{\\)',\n        r'\\\\1\\{\\\\2\\\\n    const \\{ id \\} = await params\\\\n',\n        content,\n        flags=re\\.DOTALL\n    \\)\n    \n    # Replace params\\.id with id\n    content = re\\.sub\\(r'params\\\\\\.id\\\\b', 'id', content\\)\n    \n    if content != original_content:\n        with open\\(route_file, 'w', encoding='utf-8'\\) as f:\n            f\\.write\\(content\\)\n        print\\(f\"✓ Fixed: \\{route_file\\.relative_to\\(api_dir\\.parent\\.parent\\)\\}\"\\)\n\nprint\\(\"\\\\nDone!\"\\)\nPYTHON_SCRIPT\n$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
 }

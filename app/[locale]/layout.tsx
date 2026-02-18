@@ -4,12 +4,13 @@ import LocaleLayoutClient from './layout-client'
 
 type LocaleLayoutProps = {
   children: ReactNode
-  params: {
+  params: Promise<{
     locale: string
-  }
+  }>
 }
 
 export async function generateMetadata({ params }: LocaleLayoutProps) {
+  const { locale } = await params
   return {
     title: 'ATPMS - Traffic Management System',
   }
@@ -17,8 +18,9 @@ export async function generateMetadata({ params }: LocaleLayoutProps) {
 
 export default async function LocaleLayout({
   children,
-  params: { locale },
+  params,
 }: LocaleLayoutProps) {
+  const { locale } = await params
   const messages = await getMessages(locale)
 
   return (

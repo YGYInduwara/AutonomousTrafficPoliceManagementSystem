@@ -1,13 +1,13 @@
 import { format, formatDistance, formatRelative } from 'date-fns'
-import { enGB, si, ta } from 'date-fns/locale'
+import { enGB } from 'date-fns/locale'
 
 type Locale = 'en' | 'si' | 'ta'
 
 // Map next-intl locales to date-fns locales
 const dateLocales = {
   en: enGB,
-  si: si,
-  ta: ta,
+  si: enGB, // fallback to English for Sinhala
+  ta: enGB, // fallback to English for Tamil
 }
 
 /**

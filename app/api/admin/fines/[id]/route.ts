@@ -57,12 +57,17 @@ export async function PUT(
             .populate('officer_id', 'name email')
             .lean();
 
+        if (!updatedFine) {
+            return NextResponse.json({ message: 'Fine not found' }, { status: 404 });
+        }
+        const fine_cast: any = updatedFine;
+
         const fineWithOfficer = {
-            ...updatedFine,
-            officer: updatedFine.officer_id ? {
-                _id: updatedFine.officer_id._id,
-                name: updatedFine.officer_id.name,
-                email: updatedFine.officer_id.email,
+            ...fine_cast,
+            officer: fine_cast.officer_id ? {
+                _id: fine_cast.officer_id._id,
+                name: fine_cast.officer_id.name,
+                email: fine_cast.officer_id.email,
             } : null,
         };
 

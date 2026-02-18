@@ -19,12 +19,15 @@ export const getMessages = async (locale: string) => {
 // next-intl server configuration
 export default getRequestConfig(async ({ locale }) => {
   // Validate locale
-  if (!locales.includes(locale as Locale)) {
+  if (!locale || !locales.includes(locale as Locale)) {
     notFound();
   }
 
+  const validLocale = locale as string;
+
   return {
-    messages: await getMessages(locale),
+    locale: validLocale,
+    messages: await getMessages(validLocale),
     timeZone: 'Asia/Colombo',
   };
 });

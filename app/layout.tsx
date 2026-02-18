@@ -1,7 +1,7 @@
 import { Inter } from "next/font/google"
 import "./globals.css"
 import 'leaflet/dist/leaflet.css'
-import { SessionProvider } from "next-auth/react"
+import RootLayoutClient from './layout-client'
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -18,9 +18,9 @@ export default function RootLayout({
   return (
     <html suppressHydrationWarning>
       <body className={inter.className}>
-        <SessionProvider>
+        <RootLayoutClient>
           {children}
-        </SessionProvider>
+        </RootLayoutClient>
       </body>
     </html>
   )

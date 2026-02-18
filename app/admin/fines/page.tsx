@@ -1,4 +1,5 @@
 'use client';
+export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -41,7 +42,7 @@ export default function AdminFinesPage() {
     const [isSaving, setIsSaving] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [message, setMessage] = useState('');
-    const [messageType, setMessageType] = useState<'success' | 'error'>('');
+    const [messageType, setMessageType] = useState<'success' | 'error' | ''>('');
 
     const [editData, setEditData] = useState({
         nic: '',

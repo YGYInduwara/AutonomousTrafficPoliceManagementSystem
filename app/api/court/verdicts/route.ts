@@ -255,7 +255,7 @@ export async function POST(request: NextRequest) {
       newFineStatus = 'closed';
     }
 
-    const fineChanges = {
+    const fineChanges: Record<string, any> = {
       status: `${fine.status} → ${newFineStatus}`,
       appeal_deadline: is_appealable ? appealDeadline.toISOString() : undefined,
     };

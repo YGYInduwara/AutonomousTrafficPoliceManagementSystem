@@ -205,7 +205,7 @@ export async function getIncidentsForMonth(
       .sort({ recorded_at: -1 })
       .lean();
 
-    return incidents;
+    return incidents as any as IFine[];
   } catch (error) {
     console.error('Error getting incidents for month:', error);
     throw error;

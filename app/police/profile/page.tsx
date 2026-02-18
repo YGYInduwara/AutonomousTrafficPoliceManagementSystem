@@ -20,7 +20,7 @@ export default function PoliceProfile() {
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState(false);
     const [message, setMessage] = useState('');
-    const [messageType, setMessageType] = useState<'success' | 'error'>('');
+    const [messageType, setMessageType] = useState<'success' | 'error' | ''>('');
 
     // Form states
     const [formData, setFormData] = useState({
@@ -112,7 +112,7 @@ export default function PoliceProfile() {
             // Update localStorage
             const updatedUser = { ...user, ...formData };
             localStorage.setItem('user', JSON.stringify(updatedUser));
-            setUser(updatedUser);
+            setUser(updatedUser as any);
 
             setTimeout(() => setMessage(''), 5000);
         } catch (error) {

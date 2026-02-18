@@ -1,13 +1,14 @@
 'use client';
+export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
-import dynamic from 'next/dynamic';
+import { default as dynamicImport } from 'next/dynamic';
 
-const MapComponent = dynamic(() => import('@/components/MapComponent'), {
+const LocationMap = dynamicImport(() => import('@/components/LocationMap'), {
   ssr: false,
 });
 
@@ -56,6 +57,19 @@ export default function LocationsPage() {
     return fines.filter((f) => f.latitude && f.longitude);
   };
 
+  
+
+  const getLocationMarkers = () => {
+    return getFinesWithLocation().map((fine) => ({
+      id: fine._id || fine.id || '',
+      lat: fine.latitude,
+      lng: fine.longitude,
+      title: fine.vehicle_number || 'Violation',
+      type: 'incident' as const,
+      color: '#ef4444',
+    }));
+  };
+
   return (
     <>
       <Header />
@@ -74,7 +88,7 @@ export default function LocationsPage() {
               {/* Map */}
               <div className="lg:col-span-3">
                 <div className="bg-white rounded-lg shadow-lg overflow-hidden h-96 lg:h-96">
-                  <MapComponent fines={getFinesWithLocation()} />
+                  <LocationMap markers={getLocationMarkers()} />
                 </div>
               </div>
 

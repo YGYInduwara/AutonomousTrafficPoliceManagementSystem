@@ -2,12 +2,6 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   webpack: (config, { isServer }) => {
-    // Fix for Leaflet CSS and images
-    config.module.rules.push({
-      test: /\.css$/,
-      use: ['style-loader', 'css-loader'],
-    });
-
     // Suppress specific Leaflet warnings
     if (!isServer) {
       config.resolve.fallback = {

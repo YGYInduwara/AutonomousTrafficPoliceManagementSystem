@@ -1,13 +1,14 @@
 'use client';
+export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
-import dynamic from 'next/dynamic';
+import { default as dynamicImport } from 'next/dynamic';
 
-const MapComponent = dynamic(() => import('@/components/MapComponent'), {
+const LocationMap = dynamicImport(() => import('@/components/LocationMap'), {
   ssr: false,
 });
 
@@ -132,6 +133,16 @@ export default function LicenseLocationsPage() {
   const verificationCount = locations.filter((l) => l.check_type === 'verification').length;
   const completedCount = locations.filter((l) => l.status === 'completed').length;
 
+  // Convert locations to LocationMarker format for map
+  const markers = locationsWithCoords.map((location) => ({
+    id: location.id,
+    lat: location.latitude,
+    lng: location.longitude,
+    title: location.name,
+    type: (location.check_type === 'suspension' ? 'incident' : location.check_type === 'renewal' ? 'checkpoint' : 'patrol') as 'checkpoint' | 'patrol' | 'speed-trap' | 'incident',
+    color: getStatusColor(location.status),
+  }));
+
   return (
     <>
       <Header />
@@ -186,7 +197,7 @@ export default function LicenseLocationsPage() {
               <div className="lg:col-span-3">
                 <div className="bg-white rounded-3xl shadow-xl overflow-hidden h-96 lg:h-[600px]">
                   {locationsWithCoords.length > 0 ? (
-                    <MapComponent fines={locationsWithCoords} />
+                    <LocationMap markers={markers} />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-blue-50">
                       <div className="text-center">
