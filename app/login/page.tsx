@@ -37,7 +37,9 @@ export default function LoginPage() {
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
 
-      router.push(`/${user.role}/dashboard`);
+      const locale = localStorage.getItem('locale') || 'en';
+      const redirectUrl = `/${locale}/${user.role}/dashboard`;
+      router.push(redirectUrl);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
     } finally {
@@ -95,7 +97,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           {/* Mobile Logo */}
           <div className="lg:hidden mb-8 text-center">
-            <Link href="/" className="inline-flex items-center space-x-3">
+            <Link href="/en" className="inline-flex items-center space-x-3">
               <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center">
                 <span className="text-blue-950 font-black text-xl">A</span>
               </div>
@@ -179,7 +181,7 @@ export default function LoginPage() {
                   <input type="checkbox" className="w-4 h-4 rounded border-blue-200 text-blue-950 focus:ring-blue-950" />
                   <span className="text-sm text-blue-800/60">Remember me</span>
                 </label>
-                <Link href="/forgot-password" className="text-sm font-semibold text-blue-950 hover:underline">
+                <Link href="/en/forgot-password" className="text-sm font-semibold text-blue-950 hover:underline">
                   Forgot password?
                 </Link>
               </div>
@@ -202,7 +204,7 @@ export default function LoginPage() {
             {/* Sign Up Link */}
             <p className="text-center mt-8 text-blue-800/60">
               Don't have an account?{' '}
-              <Link href="/signup" className="font-semibold text-blue-950 hover:underline">
+              <Link href="/en/signup" className="font-semibold text-blue-950 hover:underline">
                 Create one
               </Link>
             </p>
