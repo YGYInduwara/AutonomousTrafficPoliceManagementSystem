@@ -4,21 +4,14 @@
 
 This project develops an integrated digital ecosystem to modernize traffic law enforcement in Sri Lanka. By leveraging Blockchain (IPFS/ZKP), Multimodal AI (NLP/Vision), and Real-time Data Analytics, the system provides a transparent, tamper-proof, and automated platform for both officers and citizens.
 
----
-//## Main Diagram
-//<p align="center">
- // <img src="system-architecture.png" alt="ATPMS Main Diagram" width="1000">
-//</p>
-
----
 
 ## 1Blockchain-Based Evidence & Legal Dossier
 ### Owner: YGY Induwara (IT22642332)
 
 ### Key Components
-* Decentralized Storage: IPFS integration for immutable legal records.
-* Privacy Security: Zero-Knowledge Proofs (ZKP) for witness protection.
-* Integrity Verification: AI-based authenticity checks for uploaded evidence.
+* **Decentralized Storage:** IPFS integration for immutable legal records.
+* **Privacy Security:** Zero-Knowledge Proofs (ZKP) for witness protection.
+* **Integrity Verification:** AI-based authenticity checks for uploaded evidence.
 
 ### Objectives
 * Establish a digital chain of custody for traffic violations.
@@ -30,8 +23,8 @@ This project develops an integrated digital ecosystem to modernize traffic law e
 ### Owner: Wanniarachchi W.A.D.P. (IT22601056)
 
 ### Key Components
-* Bilingual NLP: Processing legal statutes in Sinhala and English.
-* Conversational AI: Real-time legal assistant for field officers.
+* **Bilingual NLP:** Processing legal statutes in Sinhala and English.
+* **Conversational AI:** Real-time legal assistant for field officers.
 * **Explainable AI (XAI):** Transparent reasoning for legal recommendations.
 
 ###  Objectives
