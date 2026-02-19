@@ -5,10 +5,10 @@
 This project develops an integrated digital ecosystem to modernize traffic law enforcement in Sri Lanka. By leveraging Blockchain (IPFS/ZKP), Multimodal AI (NLP/Vision), and Real-time Data Analytics, the system provides a transparent, tamper-proof, and automated platform for both officers and citizens.
 
 ---
-## Main Diagram
-<p align="center">
-  <img src="system-architecture.png" alt="ATPMS Main Diagram" width="1000">
-</p>
+//## Main Diagram
+//<p align="center">
+ // <img src="system-architecture.png" alt="ATPMS Main Diagram" width="1000">
+//</p>
 
 ---
 
