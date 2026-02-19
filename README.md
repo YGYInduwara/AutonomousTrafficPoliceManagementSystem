@@ -16,9 +16,9 @@ This project develops an integrated digital ecosystem to modernize traffic law e
 ### Owner: YGY Induwara (IT22642332)
 
 ### Key Components
-* **Decentralized Storage:** IPFS integration for immutable legal records.
-* **Privacy Security:** Zero-Knowledge Proofs (ZKP) for witness protection.
-* **Integrity Verification:** AI-based authenticity checks for uploaded evidence.
+* Decentralized Storage: IPFS integration for immutable legal records.
+* Privacy Security: Zero-Knowledge Proofs (ZKP) for witness protection.
+* Integrity Verification: AI-based authenticity checks for uploaded evidence.
 
 ### Objectives
 * Establish a digital chain of custody for traffic violations.
