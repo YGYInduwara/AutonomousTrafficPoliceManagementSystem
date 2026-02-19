@@ -26,8 +26,8 @@ This project develops an integrated digital ecosystem to modernize traffic law e
 
 ---
 
-2 AI Legal Intelligence & Decision Support
-Owner: Wanniarachchi W.A.D.P. (IT22601056)
+## 2 AI Legal Intelligence & Decision Support
+### Owner: Wanniarachchi W.A.D.P. (IT22601056)
 
 ### Key Components
 * Bilingual NLP: Processing legal statutes in Sinhala and English.
