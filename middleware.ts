@@ -1,13 +1,41 @@
 import createMiddleware from 'next-intl/middleware';
 import { locales, defaultLocale } from './i18n';
+import { NextRequest, NextResponse } from 'next/server';
 
-export default createMiddleware({
+const intlMiddleware = createMiddleware({
   locales,
   defaultLocale,
   localePrefix: 'always',
-  // Redirect to appropriate locale if needed
   localeDetection: true,
 });
+
+export default function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Skip next-intl middleware for app-specific routes that don't use localization
+  // These routes exist at the root level without locale prefix
+  const appRoutes = [
+    '/login',
+    '/signin',
+    '/signup',
+    '/register',
+    '/police',
+    '/admin',
+    '/court',
+    '/citizen',
+    '/lawyer',
+    '/user',
+  ];
+
+  const isAppRoute = appRoutes.some((route) => pathname.startsWith(route));
+
+  if (isAppRoute) {
+    return NextResponse.next();
+  }
+
+  // Apply next-intl middleware only for locale-aware routes (home page, etc.)
+  return intlMiddleware(request);
+}
 
 export const config = {
   // Match all pathnames except for:

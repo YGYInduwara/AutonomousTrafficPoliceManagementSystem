@@ -55,7 +55,7 @@ export default function PoliceDashboard() {
                 setUser(parsedUser);
 
                 // Fetch dashboard metrics after user is set
-                const userId = parsedUser._id || parsedUser.id;
+                const userId = parsedUser.id || parsedUser._id;
                 if (userId) {
                     await fetchDashboardData(userId);
                 } else {

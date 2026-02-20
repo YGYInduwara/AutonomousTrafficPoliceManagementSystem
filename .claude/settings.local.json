@@ -1,7 +1,13 @@
 {
   "permissions": {
     "allow": [
-      "Bash(ls:*)"
+      "Bash(ls:*)",
+      "Bash(npx next build:*)",
+      "Bash(netstat:*)",
+      "Bash(taskkill:*)",
+      "Bash(node scripts/seed-all.js:*)",
+      "Bash(curl:*)",
+      "Bash(python3:*)"
     ]
   }
 }

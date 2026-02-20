@@ -32,13 +32,12 @@ export async function GET(request: NextRequest) {
     const filterJudgeId = searchParams.get('judge_id');
 
     // Determine which judge's cases to view
-    const judgeId = new mongoose.Types.ObjectId(
-      filterJudgeId && (decoded.role === 'court_staff' || decoded.role === 'admin')
-        ? filterJudgeId
-        : decoded.role === 'judge'
-          ? decoded.userId
-          : null
-    );
+    let judgeId: mongoose.Types.ObjectId | null = null;
+    if (filterJudgeId && (decoded.role === 'court_staff' || decoded.role === 'admin')) {
+      judgeId = new mongoose.Types.ObjectId(filterJudgeId);
+    } else if (decoded.role === 'judge') {
+      judgeId = new mongoose.Types.ObjectId(decoded.userId);
+    }
 
     // Build base query filter
     const scheduleQuery: any = judgeId ? { judge_id: judgeId } : {};

@@ -37,8 +37,29 @@ export default function LoginPage() {
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
 
-      const locale = localStorage.getItem('locale') || 'en';
-      const redirectUrl = `/${locale}/${user.role}/dashboard`;
+      // Redirect based on role
+      let redirectUrl = '/login';
+      switch (user.role) {
+        case 'police':
+          redirectUrl = '/police/dashboard';
+          break;
+        case 'admin':
+          redirectUrl = '/admin/dashboard';
+          break;
+        case 'judge':
+        case 'court_staff':
+          redirectUrl = '/court/dashboard';
+          break;
+        case 'citizen':
+        case 'user':
+          redirectUrl = '/citizen/dashboard';
+          break;
+        case 'lawyer':
+          redirectUrl = '/lawyer/marketplace';
+          break;
+        default:
+          redirectUrl = '/user/dashboard';
+      }
       router.push(redirectUrl);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
@@ -181,9 +202,9 @@ export default function LoginPage() {
                   <input type="checkbox" className="w-4 h-4 rounded border-blue-200 text-blue-950 focus:ring-blue-950" />
                   <span className="text-sm text-blue-800/60">Remember me</span>
                 </label>
-                <Link href="/en/forgot-password" className="text-sm font-semibold text-blue-950 hover:underline">
+                <button type="button" className="text-sm font-semibold text-blue-950 hover:underline">
                   Forgot password?
-                </Link>
+                </button>
               </div>
 
               {/* Submit Button */}
@@ -204,7 +225,7 @@ export default function LoginPage() {
             {/* Sign Up Link */}
             <p className="text-center mt-8 text-blue-800/60">
               Don't have an account?{' '}
-              <Link href="/en/signup" className="font-semibold text-blue-950 hover:underline">
+              <Link href="/signup" className="font-semibold text-blue-950 hover:underline">
                 Create one
               </Link>
             </p>

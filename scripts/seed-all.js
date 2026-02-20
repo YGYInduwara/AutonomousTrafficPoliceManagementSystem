@@ -429,47 +429,51 @@ async function seedCourtSchedules(fines, vaults, users) {
 
   const createdSchedules = [];
 
-  // Schedule 1
-  const schedule1 = new CourtSchedule({
-    fine_id: fines[0]._id,
-    vault_id: vaults[0]._id,
-    citizen_id: vaults[0].citizen_id,
-    judge_id: judges[0]._id,
-    lawyer_id: lawyers[0]._id,
-    court_name: 'Colombo Magistrate Court',
-    court_room: 'Room A',
-    case_number: `CMC-2026-001`,
-    hearing_date: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000), // 15 days from now
-    hearing_time: '10:00 AM',
-    hearing_type: 'initial',
-    status: 'scheduled',
-    notes: 'Initial hearing for traffic violation case',
-  });
+  const schedulesData = [
+    {
+      fineIdx: 0, vaultIdx: 0, judgeIdx: 0, lawyerIdx: 0,
+      court_name: 'Colombo Magistrate Court', court_room: 'Room A',
+      case_number: 'CMC-2026-001', daysFromNow: 15, hearing_time: '10:00 AM',
+      hearing_type: 'initial', status: 'scheduled',
+      notes: 'Initial hearing for traffic violation case',
+    },
+    {
+      fineIdx: 4, vaultIdx: 4, judgeIdx: 1, lawyerIdx: 1,
+      court_name: 'Colombo District Court', court_room: 'Room B',
+      case_number: 'CDC-2026-002', daysFromNow: 25, hearing_time: '02:00 PM',
+      hearing_type: 'follow_up', status: 'scheduled',
+      notes: 'Follow-up hearing',
+    },
+  ];
 
-  await schedule1.save();
-  createdSchedules.push(schedule1);
-  console.log(`✅ Created court schedule: ${schedule1.case_number}`);
+  for (const data of schedulesData) {
+    const existing = await CourtSchedule.findOne({ case_number: data.case_number });
+    if (existing) {
+      console.log(`⏭️  ${data.case_number} already exists`);
+      createdSchedules.push(existing);
+      continue;
+    }
 
-  // Schedule 2
-  const schedule2 = new CourtSchedule({
-    fine_id: fines[4]._id,
-    vault_id: vaults[4]._id,
-    citizen_id: vaults[4].citizen_id,
-    judge_id: judges[1]._id,
-    lawyer_id: lawyers[1]._id,
-    court_name: 'Colombo District Court',
-    court_room: 'Room B',
-    case_number: `CDC-2026-002`,
-    hearing_date: new Date(Date.now() + 25 * 24 * 60 * 60 * 1000), // 25 days from now
-    hearing_time: '02:00 PM',
-    hearing_type: 'follow_up',
-    status: 'scheduled',
-    notes: 'Follow-up hearing',
-  });
+    const schedule = new CourtSchedule({
+      fine_id: fines[data.fineIdx]._id,
+      vault_id: vaults[data.vaultIdx]._id,
+      citizen_id: vaults[data.vaultIdx].citizen_id,
+      judge_id: judges[data.judgeIdx]._id,
+      lawyer_id: lawyers[data.lawyerIdx]._id,
+      court_name: data.court_name,
+      court_room: data.court_room,
+      case_number: data.case_number,
+      hearing_date: new Date(Date.now() + data.daysFromNow * 24 * 60 * 60 * 1000),
+      hearing_time: data.hearing_time,
+      hearing_type: data.hearing_type,
+      status: data.status,
+      notes: data.notes,
+    });
 
-  await schedule2.save();
-  createdSchedules.push(schedule2);
-  console.log(`✅ Created court schedule: ${schedule2.case_number}`);
+    await schedule.save();
+    createdSchedules.push(schedule);
+    console.log(`✅ Created court schedule: ${schedule.case_number}`);
+  }
 
   return createdSchedules;
 }
@@ -487,6 +491,14 @@ async function seedVerdicts(courtSchedules, fines, vaults, users) {
     const fine = fines[i];
     const vault = vaults[i];
     const verdictType = verdictTypes[i % verdictTypes.length];
+
+    // Check if verdict already exists for this schedule
+    const existingVerdict = await Verdict.findOne({ court_schedule_id: schedule._id });
+    if (existingVerdict) {
+      console.log(`⏭️  Verdict for ${schedule.case_number} already exists`);
+      createdVerdicts.push(existingVerdict);
+      continue;
+    }
 
     let finalAmount = fine.fine_amount;
     if (verdictType === 'reduced_fine') {
@@ -593,7 +605,7 @@ async function main() {
     console.log('   Password: lawyer123');
 
     console.log('\n💡 Next Steps:');
-    console.log('   1. Go to http://localhost:3000/en/login');
+    console.log('   1. Go to http://localhost:3000/login');
     console.log('   2. Use any credentials above to login');
     console.log('   3. Explore the different portals with test data\n');
 

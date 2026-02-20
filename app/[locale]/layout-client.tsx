@@ -19,19 +19,28 @@ export default function LocaleLayoutClient({
 }: LocaleLayoutClientProps) {
   const pathname = usePathname()
 
-  // Hide header and footer on auth pages
+  // Hide header and footer on auth/dashboard pages
   const isAuthPage =
     pathname?.includes('/signin') ||
     pathname?.includes('/signup') ||
+    pathname?.includes('/login') ||
+    pathname?.includes('/register') ||
     pathname?.includes('/dashboard') ||
     pathname?.includes('/add-fine') ||
     pathname?.includes('/calculator') ||
     pathname?.includes('/verify') ||
     pathname?.includes('/profile') ||
-    pathname?.includes('/records')
+    pathname?.includes('/records') ||
+    pathname?.includes('/marketplace') ||
+    pathname?.includes('/vault') ||
+    pathname?.includes('/payments') ||
+    pathname?.includes('/fines') ||
+    pathname?.includes('/locations') ||
+    pathname?.includes('/policemans') ||
+    pathname?.includes('/analytics')
 
   return (
-    <NextIntlClientProvider locale={locale} messages={messages}>
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Colombo">
       <div className="min-h-screen flex flex-col">
         {!isAuthPage && <Header />}
         <main className="flex-1">

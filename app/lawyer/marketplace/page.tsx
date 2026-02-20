@@ -736,9 +736,9 @@ export default function LawyerMarketplace() {
                   className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:bg-white focus:outline-none"
                 >
                   <option value="">Choose a case...</option>
-                  {cases.map((caseItem) => (
+                  {cases.map((caseItem: any) => (
                     <option key={caseItem._id} value={caseItem._id}>
-                      {caseItem.case_number || caseItem.vault_id} - LKR {caseItem.fine_id?.fine_amount?.toLocaleString()}
+                      {caseItem.case_number || caseItem.vault_id || caseItem._id} - LKR {(caseItem.fine_id?.fine_amount || 0).toLocaleString()}
                     </option>
                   ))}
                 </select>

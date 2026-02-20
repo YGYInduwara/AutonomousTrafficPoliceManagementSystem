@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from 'next-intl/plugin';
+
+const withNextIntl = createNextIntlPlugin('./i18n.ts');
 
 const nextConfig: NextConfig = {
   webpack: (config, { isServer }) => {
@@ -17,4 +20,4 @@ const nextConfig: NextConfig = {
   reactStrictMode: false, // Disable strict mode to prevent double renders
 };
 
-export default nextConfig;
+export default withNextIntl(nextConfig);

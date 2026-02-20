@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
     }
 
     const decoded = verifyToken(token);
-    if (!decoded) {
+    if (!decoded || !decoded.userId) {
       return NextResponse.json(
         { success: false, message: 'Invalid token' },
         { status: 401 }

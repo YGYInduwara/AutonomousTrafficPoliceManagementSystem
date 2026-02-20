@@ -16,18 +16,18 @@ export const getMessages = async (locale: string) => {
   }
 };
 
-// next-intl server configuration
-export default getRequestConfig(async ({ locale }) => {
+// next-intl server configuration (v4 API uses requestLocale)
+export default getRequestConfig(async ({ requestLocale }) => {
+  const locale = (await requestLocale) || defaultLocale;
+
   // Validate locale
-  if (!locale || !locales.includes(locale as Locale)) {
+  if (!locales.includes(locale as Locale)) {
     notFound();
   }
 
-  const validLocale = locale as string;
-
   return {
-    locale: validLocale,
-    messages: await getMessages(validLocale),
+    locale,
+    messages: await getMessages(locale),
     timeZone: 'Asia/Colombo',
   };
 });
