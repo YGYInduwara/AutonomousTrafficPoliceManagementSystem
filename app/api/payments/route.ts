@@ -4,9 +4,13 @@ import Payment from '@/models/Payment';
 import Vault from '@/models/Vault';
 import Fine from '@/models/Fine';
 import AuditLog from '@/models/AuditLog';
+import User from '@/models/User';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
 import crypto from 'crypto';
+
+// Ensure Mongoose model is registered for populate (prevents tree-shaking)
+void User;
 
 // ---------------------------------------------------------------------------
 // Mock Payment Processor

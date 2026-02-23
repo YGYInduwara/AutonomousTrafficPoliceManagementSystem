@@ -2,8 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Vault from '@/models/Vault';
 import AuditLog from '@/models/AuditLog';
+import User from '@/models/User';
+import Fine from '@/models/Fine';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
+
+// Ensure Mongoose models are registered for populate (prevents tree-shaking)
+void User;
+void Fine;
 
 // Generate unique vault ID: VLT-YYYYMMDD-XXXXX
 async function generateVaultId(): Promise<string> {

@@ -5,8 +5,13 @@ import Verdict from '@/models/Verdict';
 import Fine from '@/models/Fine';
 import Vault from '@/models/Vault';
 import AuditLog from '@/models/AuditLog';
+import User from '@/models/User';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
+
+// Ensure Mongoose models are registered for populate (prevents tree-shaking)
+void Vault;
+void User;
 
 // Allowed verdict types
 const VERDICT_TYPES = ['guilty', 'not_guilty', 'dismissed', 'settled', 'reduced_fine'];

@@ -4,8 +4,13 @@ import Vault from '@/models/Vault';
 import CourtSchedule from '@/models/CourtSchedule';
 import Fine from '@/models/Fine';
 import AuditLog from '@/models/AuditLog';
+import User from '@/models/User';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
+
+// Ensure Mongoose models are registered for populate (prevents tree-shaking)
+void Fine;
+void User;
 
 // RBAC check for court operations
 function hasCourtAccess(role: string): boolean {

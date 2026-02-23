@@ -4,6 +4,9 @@ import Fine from '@/models/Fine';
 import Violation from '@/models/Violation';
 import { verifyToken } from '@/lib/auth';
 
+// Ensure Violation model is registered for populate (prevent tree-shaking)
+void Violation;
+
 export async function POST(req: NextRequest) {
   try {
     await connectDB();

@@ -3,8 +3,16 @@ import connectDB from '@/lib/db';
 import CourtSchedule from '@/models/CourtSchedule';
 import Verdict from '@/models/Verdict';
 import AuditLog from '@/models/AuditLog';
+import Vault from '@/models/Vault';
+import Fine from '@/models/Fine';
+import User from '@/models/User';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
+
+// Ensure Mongoose models are registered for populate (prevents tree-shaking)
+void Vault;
+void Fine;
+void User;
 
 // GET /api/court/dashboard — get dashboard metrics
 export async function GET(request: NextRequest) {

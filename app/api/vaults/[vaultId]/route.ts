@@ -3,8 +3,14 @@ import connectDB from '@/lib/db';
 import Vault from '@/models/Vault';
 import EvidenceFile from '@/models/EvidenceFile';
 import AuditLog from '@/models/AuditLog';
+import User from '@/models/User';
+import Fine from '@/models/Fine';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
+
+// Ensure Mongoose models are registered for populate (prevents tree-shaking)
+void User;
+void Fine;
 
 // Check if user has access to this vault based on role
 function hasVaultAccess(
