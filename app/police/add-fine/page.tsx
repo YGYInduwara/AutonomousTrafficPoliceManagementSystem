@@ -5,7 +5,9 @@ import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { generateConciseSMSSummary, FineSummaryData } from '@/lib/fineSummary';
 import { useRouter } from 'next/navigation';
-//import Tesseract from 'tesseract.js';
+import LicenseScanner, { ScanResult } from '@/components/LicenseScanner';
+import { VehiclePlateScanner } from '@/components/LicenseScanner';
+import { VehiclePlateScanResult } from '@/utils/ocrScanner';
 
 const LocationMap = dynamic(() => import('@/components/LocationMap'), { ssr: false });
 
@@ -34,7 +36,6 @@ export default function AddFine() {
     const [incidentCount, setIncidentCount] = useState(0);
     const [user, setUser] = useState<any>(null);
     const [pageLoading, setPageLoading] = useState(true);
-    //const [isScanning, setIsScanning] = useState(false);
 
 
     const menuItems = [
@@ -112,6 +113,23 @@ export default function AddFine() {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         router.push('/login');
+    };
+
+    const handleScanComplete = (data: ScanResult) => {
+        setFormData(prev => ({
+            ...prev,
+            nicNumber: data.nicNumber || prev.nicNumber,
+            licenseNumber: data.licenseNumber || prev.licenseNumber,
+            driverName: data.driverName || prev.driverName,
+            driverAddress: data.driverAddress || prev.driverAddress,
+        }));
+    };
+
+    const handleVehicleScanComplete = (data: VehiclePlateScanResult) => {
+        setFormData(prev => ({
+            ...prev,
+            vehicleNumber: data.vehicleNumber || prev.vehicleNumber,
+        }));
     };
 
     const calculateTotal = () => {
@@ -531,6 +549,8 @@ export default function AddFine() {
                                             </div>
                                         </div>
 
+                                        <LicenseScanner onScanComplete={handleScanComplete} />
+
                                         <div className="grid sm:grid-cols-2 gap-4">
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">NIC Number *</label>
@@ -564,6 +584,7 @@ export default function AddFine() {
                                                     placeholder="CAB-1234"
                                                     className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all uppercase"
                                                 />
+                                                <VehiclePlateScanner onScanComplete={handleVehicleScanComplete} />
                                             </div>
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">Vehicle Type *</label>

@@ -12,7 +12,7 @@ export default function HomePage() {
             <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="white" strokeWidth="0.5"/>
+                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="white" strokeWidth="0.5" />
                 </pattern>
               </defs>
               <rect width="100%" height="100%" fill="url(#grid)" />
@@ -47,7 +47,7 @@ export default function HomePage() {
               </h1>
 
               <p className="text-lg sm:text-xl text-blue-100/80 max-w-xl leading-relaxed">
-                Revolutionizing road safety across Sri Lanka with digital-first solutions. 
+                Revolutionizing road safety across Sri Lanka with digital-first solutions.
                 Manage licenses, pay fines, and report violations—all in one secure platform.
               </p>
 
@@ -366,7 +366,7 @@ export default function HomePage() {
                 <span className="block text-blue-200">speak volumes</span>
               </h2>
               <p className="text-xl text-blue-800/60 leading-relaxed mb-8">
-                Since our launch, we've been transforming how Sri Lankans interact with traffic services. 
+                Since our launch, we've been transforming how Sri Lankans interact with traffic services.
                 Our platform continues to grow, making roads safer every day.
               </p>
               <div className="flex items-center space-x-4">
@@ -418,7 +418,7 @@ export default function HomePage() {
                 <span className="block text-blue-800">road safety</span>
               </h2>
               <p className="text-xl text-blue-800/60 leading-relaxed mb-8">
-                Your reports help make Sri Lankan roads safer for everyone. Report traffic violations 
+                Your reports help make Sri Lankan roads safer for everyone. Report traffic violations
                 anonymously and track their status in real-time.
               </p>
 
@@ -477,11 +477,10 @@ export default function HomePage() {
                           <div className="text-sm text-blue-800/60">{report.location} • {report.time}</div>
                         </div>
                       </div>
-                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                        report.status === 'Verified' ? 'bg-green-100 text-green-700' :
-                        report.status === 'Resolved' ? 'bg-blue-100 text-blue-700' :
-                        'bg-yellow-100 text-yellow-700'
-                      }`}>
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${report.status === 'Verified' ? 'bg-green-100 text-green-700' :
+                          report.status === 'Resolved' ? 'bg-blue-100 text-blue-700' :
+                            'bg-yellow-100 text-yellow-700'
+                        }`}>
                         {report.status}
                       </span>
                     </div>
@@ -612,7 +611,7 @@ export default function HomePage() {
           <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <pattern id="cta-grid" width="60" height="60" patternUnits="userSpaceOnUse">
-                <circle cx="30" cy="30" r="1.5" fill="#172554"/>
+                <circle cx="30" cy="30" r="1.5" fill="#172554" />
               </pattern>
             </defs>
             <rect width="100%" height="100%" fill="url(#cta-grid)" />
@@ -631,7 +630,7 @@ export default function HomePage() {
                 <span className="block text-blue-200">traffic services?</span>
               </h2>
               <p className="text-xl text-blue-100/70 max-w-2xl mx-auto mb-10 leading-relaxed">
-                Join over 500,000 Sri Lankans who have already made the switch to digital traffic management. 
+                Join over 500,000 Sri Lankans who have already made the switch to digital traffic management.
                 It's free to get started.
               </p>
 
