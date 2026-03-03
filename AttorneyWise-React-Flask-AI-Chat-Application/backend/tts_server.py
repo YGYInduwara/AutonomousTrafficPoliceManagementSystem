@@ -434,8 +434,27 @@ def summarize():
             return jsonify({'error': 'text required'}), 400
         text = data['text'].strip()
         summary = _generate(
-            f"Summarize the following legal case conversation in 2-3 sentences:\n{text[:600]}\n\nSummary:",
-            max_new_tokens=120,
+            f"Read all the messages below and write a detailed summary covering every key point raised:\n\n{text[:1500]}\n\nDetailed summary:",
+            max_new_tokens=250,
+        )
+        return jsonify({'summary': summary}), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# ── Model Summarize (Flan-T5) — useModel.py-compatible endpoint ───────────────
+@app.route('/api/model-summarize', methods=['POST'])
+def model_summarize():
+    if not AI_AVAILABLE:
+        return jsonify({'error': 'AI model not available. Run: pip install torch transformers'}), 503
+    try:
+        data = request.get_json()
+        if not data or 'document_text' not in data or not data['document_text'].strip():
+            return jsonify({'error': 'document_text required'}), 400
+        text = data['document_text'].strip()
+        summary = _generate(
+            f"Read all the messages below and write a detailed summary covering every key point raised:\n\n{text[:1500]}\n\nDetailed summary:",
+            max_new_tokens=250,
         )
         return jsonify({'summary': summary}), 200
     except Exception as e:

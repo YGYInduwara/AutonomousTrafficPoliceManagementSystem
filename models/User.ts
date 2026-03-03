@@ -6,6 +6,7 @@ export interface IUser extends Document {
   password: string;
   phone?: string;
   nic?: string;
+  gender?: 'male' | 'female' | 'other';
   role: 'user' | 'police' | 'admin' | 'court_staff' | 'judge' | 'lawyer';
   officerId?: string;
   department?: string;
@@ -49,6 +50,11 @@ const UserSchema = new Schema<IUser>(
     nic: {
       type: String,
       trim: true,
+    },
+    gender: {
+      type: String,
+      enum: ['male', 'female', 'other'],
+      default: undefined,
     },
     role: {
       type: String,

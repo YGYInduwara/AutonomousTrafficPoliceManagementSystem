@@ -59,33 +59,94 @@ export async function GET(
       );
     }
 
+    const roleLabel = (role: string) =>
+      role === 'lawyer' ? 'Lawyer' : role === 'ai' ? 'AI Assistant' : 'Citizen';
+
     const conversationText = messages
-      .map((m: any) => `${m.sender_role === 'lawyer' ? 'Lawyer' : 'Citizen'}: ${m.content}`)
+      .map((m: any) => `${roleLabel(m.sender_role)}: ${m.content}`)
       .join('\n');
 
     const fine = (vault as any).fine_id as any;
 
-    const textToSummarize = `Case: ${fine?.violation_name || 'Traffic violation'} — Fine: LKR ${Number(fine?.fine_amount || 0).toLocaleString()}\n\n${conversationText}`;
+    // Split messages by role
+    const citizenMsgs = messages.filter((m: any) => m.sender_role === 'user');
+    const lawyerMsgs  = messages.filter((m: any) => m.sender_role === 'lawyer');
+    const aiMsgs      = messages.filter((m: any) => m.sender_role === 'ai');
 
-    const flaskRes = await fetch(`${FLASK_API_URL}/api/summarize`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: textToSummarize }),
-      signal: AbortSignal.timeout(30000),
-    });
+    // Deduplicate messages by content (case-insensitive, trimmed)
+    const dedupe = (msgs: any[]): any[] => {
+      const seen = new Set<string>();
+      return msgs.filter((m: any) => {
+        const key = m.content.trim().toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    };
 
-    if (!flaskRes.ok) {
-      const errData = await flaskRes.json().catch(() => ({}));
-      return NextResponse.json(
-        { success: false, message: errData.error || 'Flask summarize failed' },
-        { status: 503 }
-      );
-    }
+    // Remove greetings/filler that add no legal value
+    const FILLER = /^(hi+|hello+|hey+|ok|okay|thanks?|thank you|yes|no|sure|great|good)\W*$/i;
+    const meaningful = (msgs: any[]): any[] =>
+      dedupe(msgs).filter((m: any) => !FILLER.test(m.content.trim()));
 
-    const flaskData = await flaskRes.json();
-    const summary = flaskData.summary?.trim() || '';
+    const citizenUnique = meaningful(citizenMsgs);
+    const lawyerUnique  = meaningful(lawyerMsgs);
+    const aiUnique      = dedupe(aiMsgs);   // keep all AI messages, just dedupe
 
-    return NextResponse.json({ success: true, summary, messageCount: messages.length }, { status: 200 });
+    // Build per-role text for Flask (unique messages only)
+    const joinMsgs = (msgs: any[]) => msgs.map((m: any) => m.content).join('\n');
+    const citizenText = joinMsgs(citizenUnique);
+    const lawyerText  = joinMsgs(lawyerUnique);
+    const aiText      = joinMsgs(aiUnique);
+
+    // Full numbered transcript for each role — deduplicated, filler removed
+    const fullTranscript = (unique: any[], original: any[], label: string): string => {
+      if (original.length === 0) return `No ${label} messages in this conversation.`;
+      if (unique.length === 0)   return `${original.length} message(s) from ${label} (greetings/filler only).`;
+      const removed = original.length - unique.length;
+      const header  = removed > 0 ? `${unique.length} unique message(s) (${removed} duplicate(s) removed):\n` : '';
+      return header + unique.map((m: any, i: number) => `[${i + 1}] ${m.content}`).join('\n\n');
+    };
+
+    // Helper: try Flask summarize on unique messages; fall back to clean transcript
+    const tryFlaskSummarize = async (text: string, unique: any[], original: any[], label: string): Promise<string> => {
+      const transcript = fullTranscript(unique, original, label);
+      if (!text.trim()) return transcript;
+      try {
+        console.log(`[model-summarize] Calling /api/model-summarize for role: ${label} (${unique.length} msgs, ${text.length} chars)`);
+        const res = await fetch(`${FLASK_API_URL}/api/model-summarize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ document_text: text }),
+          signal: AbortSignal.timeout(20000),
+        });
+        console.log(`[model-summarize] Response status for ${label}: ${res.status}`);
+        if (res.ok) {
+          const data = await res.json();
+          const out  = (data.summary || '').trim();
+          const isExactCopy = unique.some((m: any) => m.content.trim() === out);
+          console.log(`[model-summarize] ${label} summary length: ${out.length}, isExactCopy: ${isExactCopy}`);
+          if (out.length > 40 && !isExactCopy) return out;
+        }
+      } catch (err) {
+        console.error(`[model-summarize] Flask unavailable for ${label}:`, err);
+      }
+      return transcript;
+    };
+
+    const [citizenSummary, lawyerSummary, aiSummary] = await Promise.all([
+      tryFlaskSummarize(citizenText, citizenUnique, citizenMsgs, 'citizen'),
+      tryFlaskSummarize(lawyerText,  lawyerUnique,  lawyerMsgs,  'lawyer'),
+      tryFlaskSummarize(aiText,      aiUnique,      aiMsgs,      'AI Assistant'),
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      citizenSummary,
+      lawyerSummary,
+      aiSummary,
+      messageCount: messages.length,
+    }, { status: 200 });
   } catch (error) {
     console.error('GET /api/chat/summary error:', error);
     return NextResponse.json(

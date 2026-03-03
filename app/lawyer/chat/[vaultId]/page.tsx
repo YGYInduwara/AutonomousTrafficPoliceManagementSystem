@@ -4,37 +4,27 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 
-// ── AttorneyWise gTTS integration ─────────────────────────────────────────────
-// Calls the Next.js proxy → Flask /api/tts (gTTS natural voice).
-// Falls back to browser speechSynthesis if Flask is offline.
-async function speakText(text: string, ttsAudioRef: React.MutableRefObject<HTMLAudioElement | null>) {
-  if (ttsAudioRef.current) {
-    ttsAudioRef.current.pause();
-    ttsAudioRef.current = null;
-  }
-
+async function speakText(text: string, ttsRef: React.MutableRefObject<HTMLAudioElement | null>) {
+  if (ttsRef.current) { ttsRef.current.pause(); ttsRef.current = null; }
   try {
     const res = await fetch('/api/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),
     });
-
     if (!res.ok) throw new Error('TTS unavailable');
-
     const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
+    const url  = URL.createObjectURL(blob);
     const audio = new Audio(url);
-    ttsAudioRef.current = audio;
+    ttsRef.current = audio;
     audio.onended = () => URL.revokeObjectURL(url);
     audio.play();
   } catch {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.95;
-      utterance.lang = 'en-US';
-      window.speechSynthesis.speak(utterance);
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 0.95; u.lang = 'en-US';
+      window.speechSynthesis.speak(u);
     }
   }
 }
@@ -56,360 +46,300 @@ interface VaultInfo {
   lawyer: { _id: string; name: string; role: string } | null;
 }
 
+const STATUS_COLORS: Record<string, string> = {
+  open: 'bg-blue-100 text-blue-700',
+  under_review: 'bg-yellow-100 text-yellow-700',
+  escalated_to_court: 'bg-orange-100 text-orange-700',
+  closed: 'bg-gray-100 text-gray-600',
+  archived: 'bg-slate-100 text-slate-500',
+};
+
 export default function LawyerChatPage() {
   const { vaultId } = useParams() as { vaultId: string };
   const router = useRouter();
 
-  const [user, setUser] = useState<any>(null);
-  const [token, setToken] = useState('');
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [vaultInfo, setVaultInfo] = useState<VaultInfo | null>(null);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
-  const [aiLoading, setAiLoading] = useState(false);
+  const [user, setUser]               = useState<any>(null);
+  const [token, setToken]             = useState('');
+  const [messages, setMessages]       = useState<Message[]>([]);
+  const [vaultInfo, setVaultInfo]     = useState<VaultInfo | null>(null);
+  const [input, setInput]             = useState('');
+  const [loading, setLoading]         = useState(true);
+  const [sending, setSending]         = useState(false);
+  const [error, setError]             = useState('');
+  const [aiLoading, setAiLoading]     = useState(false);
   const [summarizing, setSummarizing] = useState(false);
-  const [summary, setSummary] = useState('');
+  const [summaryData, setSummaryData] = useState<{ citizen: string; lawyer: string; ai: string } | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [aiSuggestion, setAiSuggestion] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const pollingRef     = useRef<NodeJS.Timeout | null>(null);
+  const textareaRef    = useRef<HTMLTextAreaElement>(null);
+  const ttsAudioRef    = useRef<HTMLAudioElement | null>(null);
 
-  // ── Auth ──────────────────────────────────────────────────────────
+  // ── Auth ──────────────────────────────────────────────────────────────────
   useEffect(() => {
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-    if (!storedToken || !storedUser) {
-      router.push('/login');
-      return;
-    }
+    const tok = localStorage.getItem('token');
+    const usr = localStorage.getItem('user');
+    if (!tok || !usr) { router.push('/login'); return; }
     try {
-      const parsed = JSON.parse(storedUser);
-      if (parsed.role !== 'lawyer') {
-        router.push('/login');
-        return;
-      }
+      const parsed = JSON.parse(usr);
+      if (parsed.role !== 'lawyer') { router.push('/login'); return; }
       setUser(parsed);
-      setToken(storedToken);
-    } catch {
-      router.push('/login');
-    }
+      setToken(tok);
+    } catch { router.push('/login'); }
   }, [router]);
 
-  // ── Fetch messages ────────────────────────────────────────────────
+  // ── Fetch messages ────────────────────────────────────────────────────────
   const fetchMessages = useCallback(async (silent = false) => {
     if (!token) return;
     if (!silent) setLoading(true);
     try {
-      const res = await fetch(`/api/chat/${vaultId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res  = await fetch(`/api/chat/${vaultId}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
-      if (data.success) {
-        setMessages(data.messages);
-        setVaultInfo(data.vault);
-        setError('');
-      } else {
-        setError(data.message || 'Failed to load messages');
-      }
-    } catch {
-      if (!silent) setError('Network error. Please try again.');
-    } finally {
-      if (!silent) setLoading(false);
-    }
+      if (data.success) { setMessages(data.messages); setVaultInfo(data.vault); setError(''); }
+      else if (!silent) setError(data.message || 'Failed to load messages');
+    } catch { if (!silent) setError('Network error. Please try again.'); }
+    finally  { if (!silent) setLoading(false); }
   }, [token, vaultId]);
 
-  useEffect(() => {
-    if (token) fetchMessages();
-  }, [token, fetchMessages]);
+  useEffect(() => { if (token) fetchMessages(); }, [token, fetchMessages]);
 
-  // ── Polling every 5s ──────────────────────────────────────────────
   useEffect(() => {
     if (!token) return;
     pollingRef.current = setInterval(() => fetchMessages(true), 5000);
-    return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current);
-    };
+    return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
   }, [token, fetchMessages]);
 
-  // ── Auto-scroll ───────────────────────────────────────────────────
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  // ── Send message ──────────────────────────────────────────────────
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+  }, [input]);
+
+  // ── Send ──────────────────────────────────────────────────────────────────
   const handleSend = async (isAiGenerated = false) => {
     if (!input.trim() || sending) return;
     setSending(true);
     try {
-      const res = await fetch(`/api/chat/${vaultId}`, {
+      const res  = await fetch(`/api/chat/${vaultId}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          content: input.trim(),
-          message_type: isAiGenerated ? 'ai_generated' : 'text',
-        }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ content: input.trim(), message_type: isAiGenerated ? 'ai_generated' : 'text' }),
       });
       const data = await res.json();
-      if (data.success) {
-        setInput('');
-        setAiSuggestion('');
-        await fetchMessages(true);
-      } else {
-        setError(data.message || 'Failed to send message');
-      }
-    } catch {
-      setError('Network error. Please try again.');
-    } finally {
-      setSending(false);
-    }
+      if (data.success) { setInput(''); setAiSuggestion(''); await fetchMessages(true); }
+      else setError(data.message || 'Failed to send message');
+    } catch { setError('Network error. Please try again.'); }
+    finally  { setSending(false); }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(!!aiSuggestion && input === aiSuggestion); }
   };
 
-  // ── AI Reply ──────────────────────────────────────────────────────
+  // ── AI Reply suggestion ───────────────────────────────────────────────────
   const handleAiReply = async () => {
-    setAiLoading(true);
-    setAiSuggestion('');
+    setAiLoading(true); setAiSuggestion('');
     try {
-      const res = await fetch(`/api/chat/${vaultId}/ai-reply`, {
+      const res  = await fetch(`/api/chat/${vaultId}/ai-reply`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
       if (data.success && data.suggestion) {
         setInput(data.suggestion);
         setAiSuggestion(data.suggestion);
         textareaRef.current?.focus();
-      } else {
-        setError(data.message || 'AI reply failed');
-      }
-    } catch {
-      setError('Failed to generate AI reply.');
-    } finally {
-      setAiLoading(false);
-    }
+      } else setError(data.message || 'AI reply failed');
+    } catch { setError('Failed to generate AI reply.'); }
+    finally  { setAiLoading(false); }
   };
 
-  // ── Text-to-Speech (AttorneyWise gTTS via Flask) ──────────────────
   const speak = (text: string) => speakText(text, ttsAudioRef);
 
-  // ── Summarize ─────────────────────────────────────────────────────
+  // ── Summarize ─────────────────────────────────────────────────────────────
   const handleSummarize = async () => {
-    setSummarizing(true);
-    setShowSummary(false);
+    setSummarizing(true); setShowSummary(false);
     try {
-      const res = await fetch(`/api/chat/${vaultId}/summary`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res  = await fetch(`/api/chat/${vaultId}/summary`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
-      if (data.success) {
-        setSummary(data.summary);
-        setShowSummary(true);
-      } else {
-        setError(data.message || 'Failed to summarize');
-      }
-    } catch {
-      setError('Failed to generate summary.');
-    } finally {
-      setSummarizing(false);
-    }
+      if (data.success) { setSummaryData({ citizen: data.citizenSummary, lawyer: data.lawyerSummary, ai: data.aiSummary }); setShowSummary(true); }
+      else setError(data.message || 'Failed to summarize');
+    } catch { setError('Failed to generate summary.'); }
+    finally  { setSummarizing(false); }
   };
 
-  const statusColors: Record<string, string> = {
-    open: 'bg-blue-100 text-blue-700',
-    under_review: 'bg-yellow-100 text-yellow-700',
-    escalated_to_court: 'bg-orange-100 text-orange-700',
-    closed: 'bg-gray-100 text-gray-600',
-    archived: 'bg-slate-100 text-slate-500',
-  };
-
+  // ── Loading screen ─────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-blue-50/50 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-gray-500 text-sm">Loading chat...</p>
+          <div className="w-12 h-12 border-4 border-blue-100 border-t-blue-950 rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-blue-800/60 text-sm">Loading chat...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
-      {/* Sidebar */}
-      <div
-        className={`fixed inset-y-0 left-0 z-40 w-72 bg-white shadow-lg transform transition-transform duration-300 lg:relative lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="flex flex-col h-full">
-          {/* Logo */}
-          <div className="p-5 border-b border-gray-100">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-sm">AT</span>
-              </div>
+    <div className="min-h-screen bg-blue-50/50 flex">
+
+      {/* ── Sidebar ─────────────────────────────────────────────────────────── */}
+      <aside className={`fixed inset-y-0 left-0 w-72 bg-blue-950 transform ${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      } lg:translate-x-0 transition-transform duration-300 z-50 flex flex-col`}>
+
+        {/* Logo */}
+        <div className="p-6 border-b border-white/10">
+          <Link href="/lawyer/dashboard" className="flex items-center space-x-3">
+            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden">
+              <img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" />
+            </div>
+            <div>
+              <span className="text-white font-bold text-xl block">ATPMS</span>
+              <span className="text-blue-200/60 text-xs">Lawyer Portal</span>
+            </div>
+          </Link>
+        </div>
+
+        {/* Case details */}
+        {vaultInfo && (
+          <div className="p-5 border-b border-white/10 space-y-3">
+            <p className="text-xs font-semibold text-blue-200/50 uppercase tracking-wider">Case Details</p>
+            <div className="space-y-2.5">
               <div>
-                <p className="font-bold text-gray-800 text-sm">ATPMS</p>
-                <p className="text-xs text-gray-500">Lawyer Portal</p>
+                <p className="text-blue-200/50 text-xs mb-0.5">Vault ID</p>
+                <p className="font-mono text-xs text-blue-100 font-medium">{vaultInfo.vault_id}</p>
               </div>
-            </div>
-          </div>
-
-          {/* Case Info */}
-          {vaultInfo && (
-            <div className="p-4 border-b border-gray-100">
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Case Details</p>
-              <div className="space-y-2">
-                <div>
-                  <p className="text-xs text-gray-500">Vault ID</p>
-                  <p className="font-mono text-xs text-gray-800 font-medium">{vaultInfo.vault_id}</p>
-                </div>
-                {vaultInfo.fine && (
-                  <>
-                    <div>
-                      <p className="text-xs text-gray-500">Violation</p>
-                      <p className="text-sm text-gray-800">{vaultInfo.fine.violation_name}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500">Fine Amount</p>
-                      <p className="text-sm font-bold text-red-600">
-                        LKR {Number(vaultInfo.fine.fine_amount).toLocaleString()}
-                      </p>
-                    </div>
-                  </>
-                )}
-                <div>
-                  <p className="text-xs text-gray-500">Status</p>
-                  <span className={`inline-block text-xs px-2 py-0.5 rounded-full font-medium ${statusColors[vaultInfo.status] || 'bg-gray-100 text-gray-600'}`}>
-                    {vaultInfo.status.replace(/_/g, ' ')}
-                  </span>
-                </div>
-                {vaultInfo.citizen && (
+              {vaultInfo.fine && (
+                <>
                   <div>
-                    <p className="text-xs text-gray-500">Client</p>
-                    <p className="text-sm font-medium text-gray-800">{vaultInfo.citizen.name}</p>
-                    <p className="text-xs text-gray-400 font-mono">{vaultInfo.citizen.nic}</p>
+                    <p className="text-blue-200/50 text-xs mb-0.5">Violation</p>
+                    <p className="text-sm text-blue-100">{vaultInfo.fine.violation_name}</p>
                   </div>
-                )}
+                  <div>
+                    <p className="text-blue-200/50 text-xs mb-0.5">Fine Amount</p>
+                    <p className="text-sm font-bold text-red-400">LKR {Number(vaultInfo.fine.fine_amount).toLocaleString()}</p>
+                  </div>
+                </>
+              )}
+              <div>
+                <p className="text-blue-200/50 text-xs mb-0.5">Status</p>
+                <span className={`inline-block text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[vaultInfo.status] || 'bg-gray-100 text-gray-600'}`}>
+                  {vaultInfo.status.replace(/_/g, ' ')}
+                </span>
               </div>
+              {vaultInfo.citizen && (
+                <div>
+                  <p className="text-blue-200/50 text-xs mb-0.5">Client</p>
+                  <p className="text-sm font-medium text-blue-100">{vaultInfo.citizen.name}</p>
+                  <p className="text-xs text-blue-200/40 font-mono">{vaultInfo.citizen.nic}</p>
+                </div>
+              )}
             </div>
-          )}
-
-          {/* AI Tools */}
-          <div className="p-4 border-b border-gray-100 space-y-2">
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">AI Tools</p>
-            <button
-              onClick={handleAiReply}
-              disabled={aiLoading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white rounded-lg text-sm font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-            >
-              {aiLoading ? (
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-              )}
-              {aiLoading ? 'Generating...' : 'AI Reply Suggestion'}
-            </button>
-            <button
-              onClick={handleSummarize}
-              disabled={summarizing || messages.length === 0}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {summarizing ? (
-                <div className="w-4 h-4 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-              )}
-              {summarizing ? 'Summarizing...' : 'Summarize Chat'}
-            </button>
-          </div>
-
-          {/* Nav */}
-          <nav className="flex-1 p-4 space-y-1">
-            <Link
-              href="/lawyer/dashboard"
-              className="flex items-center gap-3 px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors text-sm"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-              </svg>
-              My Cases
-            </Link>
-          </nav>
-        </div>
-      </div>
-
-      {/* Overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* Main */}
-      <div className="flex-1 flex flex-col min-h-screen">
-        {/* Header */}
-        <div className="bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3 sticky top-0 z-20">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="lg:hidden p-1.5 rounded-md hover:bg-gray-100"
-          >
-            <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
-          <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center">
-            <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-            </svg>
-          </div>
-          <div>
-            <p className="font-semibold text-gray-800 text-sm">
-              {vaultInfo?.citizen ? `Chat with ${vaultInfo.citizen.name}` : 'Case Chat'}
-            </p>
-            <p className="text-xs text-gray-500 font-mono">{vaultId}</p>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-xs text-green-600">
-              <span className="w-1.5 h-1.5 bg-green-500 rounded-full" />
-              Live
-            </span>
-          </div>
-        </div>
-
-        {/* Error */}
-        {error && (
-          <div className="mx-4 mt-3 px-4 py-2 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-            {error}
           </div>
         )}
 
-        {/* AI Suggestion indicator */}
+        {/* AI Tools */}
+        <div className="p-4 border-b border-white/10 space-y-2">
+          <p className="text-xs font-semibold text-blue-200/50 uppercase tracking-wider mb-2">AI Tools</p>
+          <button
+            onClick={handleAiReply}
+            disabled={aiLoading}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white text-blue-950 hover:bg-blue-50 rounded-xl text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {aiLoading ? (
+              <div className="w-4 h-4 border-2 border-blue-950 border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            )}
+            {aiLoading ? 'Generating...' : 'AI Reply Suggestion'}
+          </button>
+          <button
+            onClick={handleSummarize}
+            disabled={summarizing || messages.length === 0}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/20 text-blue-100 rounded-xl text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {summarizing ? (
+              <div className="w-4 h-4 border-2 border-blue-200 border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            )}
+            {summarizing ? 'Summarizing...' : 'Summarize Chat'}
+          </button>
+        </div>
+
+        {/* Nav */}
+        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+          <Link
+            href="/lawyer/dashboard"
+            className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 hover:text-white transition-all"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+            </svg>
+            <span>My Cases</span>
+          </Link>
+        </nav>
+      </aside>
+
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
+      )}
+
+      {/* ── Main area ───────────────────────────────────────────────────────── */}
+      <div className="flex-1 flex flex-col lg:ml-72 min-h-screen">
+
+        {/* Header */}
+        <header className="sticky top-0 z-30 bg-white border-b border-blue-100">
+          <div className="flex items-center gap-3 px-4 sm:px-6 py-4">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-blue-50">
+              <svg className="w-6 h-6 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div className="w-9 h-9 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
+              <svg className="w-5 h-5 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+            </div>
+            <div className="flex-1 min-w-0">
+              <h1 className="font-bold text-blue-950 text-sm truncate">
+                {vaultInfo?.citizen ? vaultInfo.citizen.name : 'Case Chat'}
+              </h1>
+              <p className="text-xs text-blue-800/50 font-mono truncate">{vaultId}</p>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-green-600 flex-shrink-0">
+              <span className="w-2 h-2 bg-green-500 rounded-full" />
+              <span className="hidden sm:inline">Live</span>
+            </div>
+          </div>
+        </header>
+
+        {/* Error */}
+        {error && (
+          <div className="mx-4 sm:mx-6 mt-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <button onClick={() => setError('')} className="text-red-400 hover:text-red-600 flex-shrink-0">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        )}
+
+        {/* AI suggestion banner */}
         {aiSuggestion && (
-          <div className="mx-4 mt-3 px-4 py-2 bg-indigo-50 border border-indigo-200 rounded-lg text-indigo-700 text-xs flex items-center gap-2">
+          <div className="mx-4 sm:mx-6 mt-4 px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-xl text-blue-700 text-xs flex items-center gap-2">
             <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
@@ -417,49 +347,18 @@ export default function LawyerChatPage() {
           </div>
         )}
 
-        {/* Summary panel */}
-        {showSummary && summary && (
-          <div className="mx-4 mt-3 p-4 bg-purple-50 border border-purple-200 rounded-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-purple-600 uppercase tracking-wider mb-1">AI Summary</p>
-                <p className="text-sm text-gray-700 leading-relaxed">{summary}</p>
-              </div>
-              <div className="flex gap-2 flex-shrink-0">
-                <button
-                  onClick={() => speak(summary)}
-                  title="Read aloud"
-                  className="p-1.5 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-600 transition-colors"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072M12 6v12m0 0l-3-3m3 3l3-3" />
-                  </svg>
-                </button>
-                <button
-                  onClick={() => setShowSummary(false)}
-                  className="p-1.5 rounded-lg hover:bg-purple-100 text-purple-500 transition-colors"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+        {/* ── Messages ──────────────────────────────────────────────────────── */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4">
           {messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full py-16 text-center">
-              <div className="w-14 h-14 bg-gray-100 rounded-full flex items-center justify-center mb-4">
-                <svg className="w-7 h-7 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="flex flex-col items-center justify-center h-full py-20 text-center">
+              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-4">
+                <svg className="w-8 h-8 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                 </svg>
               </div>
-              <p className="text-gray-500 font-medium">No messages yet</p>
-              <p className="text-gray-400 text-sm mt-1">
-                Use <span className="text-indigo-500 font-medium">AI Reply</span> to draft your first message
+              <p className="text-blue-950 font-semibold">No messages yet</p>
+              <p className="text-blue-800/50 text-sm mt-1">
+                Use <span className="text-blue-700 font-semibold">AI Reply Suggestion</span> to draft your first message
               </p>
             </div>
           ) : (
@@ -467,45 +366,41 @@ export default function LawyerChatPage() {
               const isMine = msg.sender_role === 'lawyer';
               return (
                 <div key={msg._id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-xs lg:max-w-md group ${isMine ? '' : 'flex gap-2'}`}>
+                  <div className={`max-w-xs sm:max-w-md lg:max-w-lg group ${isMine ? '' : 'flex items-end gap-2'}`}>
                     {!isMine && (
-                      <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 mt-1">
-                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 mb-1">
+                        <svg className="w-4 h-4 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                         </svg>
                       </div>
                     )}
-                    <div>
+                    <div className="flex flex-col">
                       {!isMine && (
-                        <p className="text-xs text-gray-500 mb-1 ml-0.5">
+                        <p className="text-xs text-blue-800/50 mb-1 ml-1 font-semibold">
                           {msg.sender_id?.name || 'Client'}
                         </p>
                       )}
                       {isMine && msg.message_type === 'ai_generated' && (
-                        <p className="text-right text-xs text-purple-500 mb-1">
-                          AI-assisted
-                        </p>
+                        <p className="text-right text-xs text-blue-400 mb-1">AI-assisted</p>
                       )}
-                      <div
-                        className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                          isMine
-                            ? 'bg-indigo-600 text-white rounded-br-sm'
-                            : 'bg-white text-gray-800 shadow-sm border border-gray-100 rounded-bl-sm'
-                        }`}
-                      >
+                      <div className={`px-4 py-3 text-sm leading-relaxed ${
+                        isMine
+                          ? 'bg-blue-950 text-white rounded-2xl rounded-br-sm'
+                          : 'bg-white text-blue-950 border border-blue-100 shadow-sm rounded-2xl rounded-bl-sm'
+                      }`}>
                         {msg.content}
                       </div>
-                      <div className={`flex items-center gap-2 mt-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
-                        <p className="text-xs text-gray-400">
+                      <div className={`flex items-center gap-2 mt-1 ${isMine ? 'justify-end' : 'justify-start ml-1'}`}>
+                        <span className="text-xs text-blue-800/40">
                           {new Date(msg.createdAt).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' })}
-                        </p>
+                        </span>
                         {!isMine && (
                           <button
                             onClick={() => speak(msg.content)}
                             title="Read aloud"
-                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600"
+                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-lg hover:bg-blue-100 text-blue-400 hover:text-blue-600"
                           >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072M12 6v12m0 0l-3-3m3 3l3-3" />
                             </svg>
                           </button>
@@ -520,8 +415,8 @@ export default function LawyerChatPage() {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Input */}
-        <div className="bg-white border-t border-gray-200 px-4 py-3">
+        {/* ── Input area ────────────────────────────────────────────────────── */}
+        <div className="bg-white border-t border-blue-100 px-4 sm:px-6 py-4">
           <div className="flex items-end gap-3">
             <textarea
               ref={textareaRef}
@@ -532,13 +427,13 @@ export default function LawyerChatPage() {
               disabled={sending}
               rows={1}
               maxLength={2000}
-              className="flex-1 resize-none px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:opacity-60"
+              className="flex-1 resize-none px-4 py-3 bg-blue-50/60 border-2 border-blue-100 rounded-xl text-sm text-blue-950 placeholder-blue-300 focus:outline-none focus:border-blue-950 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               style={{ minHeight: '44px', maxHeight: '120px' }}
             />
             <button
               onClick={() => handleSend(!!aiSuggestion && input === aiSuggestion)}
               disabled={!input.trim() || sending}
-              className="p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+              className="p-3 bg-blue-950 hover:bg-blue-900 text-white rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
             >
               {sending ? (
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -549,9 +444,94 @@ export default function LawyerChatPage() {
               )}
             </button>
           </div>
-          <p className="text-right text-xs text-gray-400 mt-1">{input.length}/2000</p>
+          <p className="text-right text-xs text-blue-800/30 mt-1.5">{input.length}/2000</p>
         </div>
       </div>
+
+      {/* ── Summary Dialog ──────────────────────────────────────────────────── */}
+      {showSummary && summaryData && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowSummary(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            {/* Header */}
+            <div className="bg-blue-950 px-6 py-4 rounded-t-2xl flex items-center justify-between flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 bg-white/10 rounded-xl flex items-center justify-center">
+                  <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 className="text-white font-bold text-base">Chat Summary</h2>
+                  <p className="text-blue-200/70 text-xs">{vaultId}</p>
+                </div>
+              </div>
+              <button onClick={() => setShowSummary(false)} className="text-white/60 hover:text-white text-2xl font-light leading-none">&times;</button>
+            </div>
+
+            {/* Body — 3 sections */}
+            <div className="overflow-y-auto flex-1 p-5 space-y-4">
+
+              {/* Citizen */}
+              <div className="rounded-xl border border-blue-100 overflow-hidden">
+                <div className="flex items-center gap-2 px-4 py-2 bg-blue-950">
+                  <svg className="w-4 h-4 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                  <span className="text-white text-xs font-semibold uppercase tracking-wider">Citizen Messages</span>
+                </div>
+                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">
+                  {summaryData.citizen}
+                </p>
+              </div>
+
+              {/* Lawyer */}
+              <div className="rounded-xl border border-blue-100 overflow-hidden">
+                <div className="flex items-center gap-2 px-4 py-2 bg-blue-800">
+                  <svg className="w-4 h-4 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                  <span className="text-white text-xs font-semibold uppercase tracking-wider">Lawyer Messages</span>
+                </div>
+                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">
+                  {summaryData.lawyer}
+                </p>
+              </div>
+
+              {/* AI */}
+              <div className="rounded-xl border border-blue-100 overflow-hidden">
+                <div className="flex items-center gap-2 px-4 py-2 bg-blue-600">
+                  <svg className="w-4 h-4 text-blue-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                  <span className="text-white text-xs font-semibold uppercase tracking-wider">AI Legal Assistant</span>
+                </div>
+                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">
+                  {summaryData.ai}
+                </p>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 pb-5 pt-3 border-t border-blue-100 flex items-center gap-3 flex-shrink-0">
+              <button
+                onClick={() => speak(`Citizen messages: ${summaryData.citizen}. Lawyer messages: ${summaryData.lawyer}. AI Legal Assistant: ${summaryData.ai}`)}
+                className="flex items-center gap-2 px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-sm font-semibold transition-colors border border-blue-200"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072M12 6v12m0 0l-3-3m3 3l3-3" />
+                </svg>
+                Read Aloud
+              </button>
+              <button
+                onClick={() => setShowSummary(false)}
+                className="flex-1 py-2.5 bg-blue-950 hover:bg-blue-900 text-white rounded-xl text-sm font-semibold transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

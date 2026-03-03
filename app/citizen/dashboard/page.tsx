@@ -230,6 +230,7 @@ export default function CitizenDashboard() {
           fine_amount: aiVault.fine_id.fine_amount,
           case_status: aiVault.status,
           budget: budgetNum,
+          case_severity: aiVault.fine_id.fine_amount >= 15000 ? 'high' : aiVault.fine_id.fine_amount >= 5000 ? 'medium' : 'low',
         }),
       });
 
@@ -484,7 +485,7 @@ export default function CitizenDashboard() {
               </svg>
               <h3 className="text-xl font-bold text-blue-950 mb-2">No Vaults Yet</h3>
               <p className="text-blue-800/60 mb-6">
-                You don't have any evidence vaults yet. When fines are issued, they will appear here.
+                You dont have any evidence vaults yet. When fines are issued, they will appear here.
               </p>
               <button
                 onClick={() => router.push('/login')}
@@ -603,81 +604,91 @@ export default function CitizenDashboard() {
         </div>
       </main>
 
-      {/* â•â•â•â•â•â•â•â•â•â•â•â• AI LAWYER RECOMMENDATION MODAL â•â•â•â•â•â•â•â•â•â•â•â• */}
+            {/* ═══════════ LAWYER MATCHING MODAL ═══════════ */}
       {aiVault && (
         <div
           className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
           onClick={closeAiModal}
         >
           <div
-            className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal header */}
-            <div className="sticky top-0 bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4 rounded-t-3xl flex items-center justify-between">
+            {/* Header */}
+            <div className="sticky top-0 bg-blue-950 px-6 py-4 rounded-t-2xl flex items-center justify-between">
               <div className="flex items-center space-x-3">
-                <div className="w-9 h-9 bg-white/20 rounded-xl flex items-center justify-center">
+                <div className="w-9 h-9 bg-white/10 rounded-xl flex items-center justify-center">
                   <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
                   </svg>
                 </div>
                 <div>
-                  <h2 className="text-white font-black text-lg">AI Lawyer Finder</h2>
-                  <p className="text-white/70 text-xs">Powered by AI analysis</p>
+                  <h2 className="text-white font-bold text-base">Lawyer Matching</h2>
+                  <p className="text-blue-200/70 text-xs">Matched by budget, severity &amp; rating</p>
                 </div>
               </div>
-              <button onClick={closeAiModal} className="text-white/70 hover:text-white text-2xl font-light">Ã—</button>
+              <button onClick={closeAiModal} className="text-white/60 hover:text-white text-2xl font-light leading-none">&times;</button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="p-6 space-y-4">
               {/* Case summary */}
-              <div className="bg-blue-50 rounded-2xl p-4">
-                <p className="text-xs font-bold text-blue-800/60 uppercase tracking-wider mb-3">Your Case</p>
-                <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="bg-blue-50 rounded-xl p-4">
+                <p className="text-xs font-semibold text-blue-800/60 uppercase tracking-wider mb-3">Case Details</p>
+                <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-sm">
                   <div>
-                    <p className="text-blue-800/60">Violation</p>
-                    <p className="font-bold text-blue-950">{aiVault.fine_id.violation_name}</p>
+                    <p className="text-blue-800/50 text-xs mb-0.5">Violation</p>
+                    <p className="font-semibold text-blue-950">{aiVault.fine_id.violation_name}</p>
                   </div>
                   <div>
-                    <p className="text-blue-800/60">Fine Amount</p>
+                    <p className="text-blue-800/50 text-xs mb-0.5">Fine Amount</p>
                     <p className="font-bold text-red-600">LKR {aiVault.fine_id.fine_amount.toLocaleString()}</p>
                   </div>
                   <div>
-                    <p className="text-blue-800/60">Status</p>
+                    <p className="text-blue-800/50 text-xs mb-0.5">Status</p>
                     <p className="font-semibold text-blue-950 capitalize">{aiVault.status.replace(/_/g, ' ')}</p>
                   </div>
                   <div>
-                    <p className="text-blue-800/60">Vehicle</p>
-                    <p className="font-semibold text-blue-950">{aiVault.fine_id.vehicle_number}</p>
+                    <p className="text-blue-800/50 text-xs mb-0.5">Case Severity</p>
+                    <span className={
+                      `inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${
+                        aiVault.fine_id.fine_amount >= 15000
+                          ? 'bg-red-100 text-red-700'
+                          : aiVault.fine_id.fine_amount >= 5000
+                          ? 'bg-yellow-100 text-yellow-700'
+                          : 'bg-green-100 text-green-700'
+                      }`
+                    }>
+                      {aiVault.fine_id.fine_amount >= 15000 ? 'High' : aiVault.fine_id.fine_amount >= 5000 ? 'Medium' : 'Low'}
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Budget input */}
               {aiResults.length === 0 && !aiLoading && (
-                <div>
-                  <label className="block text-sm font-bold text-gray-800 mb-2">
-                    Your Hourly Budget (LKR)
-                    <span className="text-red-500 ml-1">*</span>
-                  </label>
-                  <div className="flex items-center space-x-3">
-                    <div className="relative flex-1">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-semibold text-sm">LKR</span>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-blue-950 mb-2">
+                      Your Hourly Budget
+                      <span className="text-red-500 ml-1">*</span>
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-800/50 font-semibold text-sm">LKR</span>
                       <input
                         type="number"
                         value={aiBudget}
                         onChange={(e) => { setAiBudget(e.target.value); setAiError(''); }}
                         placeholder="e.g. 5000"
                         min="1"
-                        className="w-full pl-14 pr-4 py-3 bg-gray-50 border-2 border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none font-semibold"
+                        className="w-full pl-14 pr-16 py-3 bg-blue-50/60 border-2 border-blue-100 rounded-xl text-blue-950 placeholder-blue-300 focus:border-blue-950 focus:bg-white focus:outline-none font-semibold"
                       />
+                      <span className="absolute right-4 top-1/2 -translate-y-1/2 text-blue-800/40 text-sm">/hr</span>
                     </div>
-                    <span className="text-gray-500 text-sm">/hour</span>
+                    <p className="text-xs text-blue-800/50 mt-1.5">Lawyers within your budget are ranked higher.</p>
                   </div>
-                  <p className="text-xs text-gray-500 mt-1.5">AI will prioritise lawyers whose hourly rate fits your budget.</p>
 
                   {aiError && (
-                    <div className="mt-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
+                    <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
                       {aiError}
                     </div>
                   )}
@@ -685,12 +696,12 @@ export default function CitizenDashboard() {
                   <button
                     onClick={getAiRecommendations}
                     disabled={!aiBudget}
-                    className="mt-4 w-full py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold rounded-xl hover:from-indigo-700 hover:to-purple-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                    className="w-full py-3 bg-blue-950 hover:bg-blue-900 text-white font-semibold rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
-                    <span>Get AI Recommendations</span>
+                    <span>Find Best Match</span>
                   </button>
                 </div>
               )}
@@ -698,29 +709,22 @@ export default function CitizenDashboard() {
               {/* Loading */}
               {aiLoading && (
                 <div className="flex flex-col items-center py-10 space-y-4">
-                  <div className="relative">
-                    <div className="w-14 h-14 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                      </svg>
-                    </div>
-                  </div>
-                  <p className="text-gray-700 font-semibold">AI is analysing lawyers for your case...</p>
-                  <p className="text-gray-400 text-sm">This may take a few seconds</p>
+                  <div className="w-12 h-12 border-4 border-blue-100 border-t-blue-950 rounded-full animate-spin" />
+                  <p className="text-blue-950 font-semibold">Finding the best lawyers for your case...</p>
+                  <p className="text-blue-800/50 text-sm">Scored by budget, severity, rating &amp; preference</p>
                 </div>
               )}
 
               {/* Results */}
               {aiResults.length > 0 && !aiLoading && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-black text-blue-950">Top Recommendations</h3>
+                    <h3 className="font-bold text-blue-950">Top Matches</h3>
                     <button
                       onClick={() => { setAiResults([]); setAiBudget(''); setAiError(''); }}
-                      className="text-xs text-indigo-600 hover:underline font-semibold"
+                      className="text-xs text-blue-700 hover:underline font-semibold"
                     >
-                      â† Search Again
+                      &larr; Search Again
                     </button>
                   </div>
 
@@ -733,52 +737,67 @@ export default function CitizenDashboard() {
                   {aiResults.map((rec) => (
                     <div
                       key={rec.rank}
-                      className="border-2 border-gray-100 rounded-2xl p-4 hover:border-indigo-200 transition-colors"
+                      className="border-2 border-blue-100 rounded-2xl p-4 hover:border-blue-300 transition-colors"
                     >
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex items-center space-x-3">
-                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-sm ${rec.rank === 1 ? 'bg-yellow-400 text-yellow-900' : rec.rank === 2 ? 'bg-gray-200 text-gray-700' : 'bg-orange-200 text-orange-800'}`}>
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm ${
+                            rec.rank === 1 ? 'bg-yellow-400 text-yellow-900' :
+                            rec.rank === 2 ? 'bg-blue-100 text-blue-800' :
+                            'bg-blue-50 text-blue-600'
+                          }`}>
                             #{rec.rank}
                           </div>
                           <div>
-                            <p className="font-bold text-gray-900">{rec.name}</p>
-                            <p className="text-xs text-gray-500">{rec.specialization}</p>
+                            <p className="font-bold text-blue-950">{rec.name}</p>
+                            <p className="text-xs text-blue-800/50">{rec.specialization}</p>
                           </div>
                         </div>
                         <div className="flex flex-col items-end space-y-1">
-                          <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${rec.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                            {rec.within_budget ? 'âœ“ Within Budget' : 'â†‘ Over Budget'}
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                            rec.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                          }`}>
+                            {rec.within_budget ? '✓ Within Budget' : '↑ Over Budget'}
                           </span>
-                          <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">
-                            Match: {rec.match_score}/10
+                          <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">
+                            Score: {rec.match_score}/10
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center space-x-4 mb-3 text-sm">
+                      <div className="bg-blue-50 rounded-xl px-4 py-2.5 mb-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
                         <div className="flex items-center space-x-1">
                           {renderStars(rec.rating ?? 0)}
-                          <span className="text-gray-600 font-semibold ml-1">{(rec.rating ?? 0).toFixed(1)}</span>
+                          <span className="text-blue-950 font-semibold ml-1">{(rec.rating ?? 0).toFixed(1)}</span>
                         </div>
-                        <span className="text-gray-400">â€¢</span>
-                        <span className="text-gray-600 font-semibold">LKR {(rec.hourlyRate ?? 0).toLocaleString()}/hr</span>
-                        {rec.phone && (
-                          <>
-                            <span className="text-gray-400">â€¢</span>
-                            <span className="text-gray-600">{rec.phone}</span>
-                          </>
-                        )}
+                        <span className="text-blue-950 font-semibold">LKR {(rec.hourlyRate ?? 0).toLocaleString()}/hr</span>
+                        {rec.phone && <span className="text-blue-800/60">{rec.phone}</span>}
                       </div>
 
-                      <p className="text-sm text-gray-600 leading-relaxed mb-3 bg-gray-50 rounded-xl p-3 italic">
-                        &ldquo;{rec.explanation}&rdquo;
+                      <p className="text-sm text-blue-800/70 leading-relaxed mb-3 bg-blue-50/50 rounded-xl p-3 border border-blue-100">
+                        {rec.explanation}
                       </p>
 
                       <button
-                        onClick={() => router.push('/lawyer/marketplace')}
-                        className="w-full py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-sm font-bold rounded-xl hover:from-indigo-700 hover:to-purple-700 transition-all"
+                        onClick={() => {
+                          if (rec._id && aiVault) {
+                            closeAiModal();
+                            setBookingVault(aiVault);
+                            setSelectedLawyerId(rec._id);
+                            setBookingSuccess('');
+                            setBookingError('');
+                            setLawyerSearch('');
+                            setLawyersLoading(true);
+                            const tok = localStorage.getItem('citizen_token') || localStorage.getItem('token');
+                            fetch('/api/lawyers?limit=50', { headers: { Authorization: 'Bearer ' + tok } })
+                              .then((r) => r.json())
+                              .then((d) => setLawyers(d.data || []))
+                              .finally(() => setLawyersLoading(false));
+                          }
+                        }}
+                        className="w-full py-2.5 bg-blue-950 hover:bg-blue-900 text-white text-sm font-semibold rounded-xl transition-colors"
                       >
-                        Book This Lawyer â†’
+                        Book This Lawyer
                       </button>
                     </div>
                   ))}
@@ -786,11 +805,11 @@ export default function CitizenDashboard() {
               )}
             </div>
 
-            {/* Modal footer */}
-            <div className="sticky bottom-0 bg-gray-50 border-t border-gray-100 px-6 py-4 rounded-b-3xl">
+            {/* Footer */}
+            <div className="sticky bottom-0 bg-white border-t border-blue-100 px-6 py-4 rounded-b-2xl">
               <button
                 onClick={closeAiModal}
-                className="w-full py-2.5 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:bg-gray-100 transition-colors text-sm"
+                className="w-full py-2.5 border-2 border-blue-100 text-blue-800 font-semibold rounded-xl hover:bg-blue-50 transition-colors text-sm"
               >
                 Close
               </button>
