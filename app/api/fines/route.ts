@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Fine from '@/models/Fine';
-import Violation from '@/models/Violation';
 import { verifyToken } from '@/lib/auth';
 
 // Ensure Violation model is registered for populate (prevent tree-shaking)
@@ -98,22 +97,31 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const search = req.nextUrl.searchParams.get('search');
+    let query: any = {};
     let fines;
 
     if (decoded.role === 'police') {
-      fines = await Fine.find({ officer_id: decoded.userId })
-        .populate('violation_id', 'description')
-        .sort({ recorded_at: -1 });
-    } else if (decoded.role === 'admin') {
-      fines = await Fine.find()
-        .populate('violation_id', 'description')
-        .sort({ recorded_at: -1 });
-    } else {
+      query.officer_id = decoded.userId;
+    } else if (decoded.role !== 'admin') {
       return NextResponse.json(
         { error: 'Permission denied' },
         { status: 403 }
       );
     }
+
+    // Add search filter if provided
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
+      query.$or = [
+        { driver_name: searchRegex },
+        { vehicle_number: searchRegex },
+        { nic: searchRegex },
+      ];
+    }
+
+    fines = await Fine.find(query)
+      .sort({ recorded_at: -1 });
 
     return NextResponse.json({ success: true, fines }, { status: 200 });
   } catch (error) {

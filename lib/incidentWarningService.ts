@@ -34,8 +34,8 @@ export async function checkAndSendIncidentWarning(
       },
     });
 
-    // Check if this is the 3rd incident
-    if (incidentCount === 3) {
+    // Check if this is the 3rd or more incidents
+    if (incidentCount >= 3) {
       // Send warning SMS
       const warningMessage = await sendIncidentWarningMessage(
         phone,

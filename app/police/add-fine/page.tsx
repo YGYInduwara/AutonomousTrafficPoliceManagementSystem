@@ -5,11 +5,12 @@ import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { generateConciseSMSSummary, FineSummaryData } from '@/lib/fineSummary';
 import { useRouter } from 'next/navigation';
+//import Tesseract from 'tesseract.js';
 
 const LocationMap = dynamic(() => import('@/components/LocationMap'), { ssr: false });
 
 export default function AddFine() {
-      const router = useRouter();
+    const router = useRouter();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [step, setStep] = useState(1);
     const [formData, setFormData] = useState({
@@ -34,10 +35,12 @@ export default function AddFine() {
     const [vaultInfo, setVaultInfo] = useState<{ vault_id: string; citizen_access_link: string; citizen_linked: boolean } | null>(null);
     const [user, setUser] = useState<any>(null);
     const [pageLoading, setPageLoading] = useState(true);
+    //const [isScanning, setIsScanning] = useState(false);
+
 
     const menuItems = [
-        { name: 'Dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', active: true },
-        { name: 'Add Fine', icon: 'M12 4v16m8-8H4', href: '/police/add-fine' },
+        { name: 'Dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', href: '/police/dashboard' },
+        { name: 'Add Fine', icon: 'M12 4v16m8-8H4', href: '/police/add-fine', active: true },
         { name: 'My Records', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', href: '/police/records' },
         //{ name: 'Fine Calculator', icon: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z', href: '/police/calculator' },
         { name: 'Verify License', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z', href: '/police/verify' },
@@ -72,30 +75,30 @@ export default function AddFine() {
 
     useEffect(() => {
         const checkAuth = () => {
-          const token = localStorage.getItem('token');
-          const userData = localStorage.getItem('user');
-    
-          if (!token || !userData) {
-            router.push('/login');
-            return;
-          }
-    
-          try {
-            const parsedUser = JSON.parse(userData);
-            if (parsedUser.role !== 'police') {
-              router.push('/login');
-              return;
+            const token = localStorage.getItem('token');
+            const userData = localStorage.getItem('user');
+
+            if (!token || !userData) {
+                router.push('/login');
+                return;
             }
-            setUser(parsedUser);
-          } catch (error) {
-            router.push('/login');
-          } finally {
-            setPageLoading(false);
-          }
+
+            try {
+                const parsedUser = JSON.parse(userData);
+                if (parsedUser.role !== 'police') {
+                    router.push('/login');
+                    return;
+                }
+                setUser(parsedUser);
+            } catch (error) {
+                router.push('/login');
+            } finally {
+                setPageLoading(false);
+            }
         };
-    
+
         checkAuth();
-      }, [router]);
+    }, [router]);
 
     const handleViolationToggle = (violationId: string) => {
         setFormData(prev => ({
@@ -104,6 +107,12 @@ export default function AddFine() {
                 ? prev.violations.filter(v => v !== violationId)
                 : [...prev.violations, violationId]
         }));
+    };
+
+    const handleLogout = () => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        router.push('/login');
     };
 
     const calculateTotal = () => {
@@ -139,6 +148,13 @@ export default function AddFine() {
             const token = localStorage.getItem('token');
             if (!token) {
                 alert('Authentication required. Please log in again.');
+                setIsSubmitting(false);
+                return;
+            }
+
+            // Validate phone number
+            if (!formData.driverPhone) {
+                alert('Phone number is required.');
                 setIsSubmitting(false);
                 return;
             }
@@ -187,18 +203,13 @@ export default function AddFine() {
 
             // Check if warning was triggered
             if (result.warning?.triggered) {
-              setWarningTriggered(true);
-              setIncidentCount(result.warning.incidentCount);
+                setWarningTriggered(true);
+                setIncidentCount(result.warning.incidentCount);
             }
-
-            // Capture vault info from response
-            if (result.vault) {
-              setVaultInfo(result.vault);
-            }
-
+            
             // Send SMS summary to the driver
             await sendFineSummaryViaSMS();
-            
+
             setIsSubmitting(false);
             setShowSuccess(true);
         } catch (error) {
@@ -269,11 +280,12 @@ export default function AddFine() {
 
     const Sidebar = () => (
         <>
-            <aside className={`fixed inset-y-0 left-0 w-72 bg-blue-950 transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 transition-transform duration-300 z-50`}>
+            <aside className={`fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-blue-950 to-blue-900 transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 transition-transform duration-300 z-50 shadow-2xl`}>
                 <div className="flex flex-col h-full">
+                    {/* Logo */}
                     <div className="p-6 border-b border-white/10">
-                        <Link href="/" className="flex items-center space-x-3">
-                            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
+                        <Link href="/" className="flex items-center space-x-3 group">
+                            <div className="w-10 h-10 bg-gradient-to-br from-white to-blue-100 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
                                 <span className="text-blue-950 font-black text-lg">A</span>
                             </div>
                             <div>
@@ -283,27 +295,29 @@ export default function AddFine() {
                         </Link>
                     </div>
 
+                    {/* Officer Info */}
                     <div className="p-6 border-b border-white/10">
                         <div className="flex items-center space-x-3">
-                            <div className="w-12 h-12 bg-blue-800 rounded-full flex items-center justify-center">
+                            <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center">
                                 <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                                 </svg>
                             </div>
                             <div>
                                 <div className="text-white font-semibold">{user?.name}</div>
-                <div className="text-blue-200/60 text-sm">Police Officer</div>
+                                <div className="text-blue-200/60 text-sm">Police Officer</div>
                             </div>
                         </div>
                     </div>
 
+                    {/* Navigation */}
                     <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
                         {menuItems.map((item, index) => (
                             <Link
                                 key={index}
                                 href={item.href || '#'}
-                                className={`flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${item.active
-                                    ? 'bg-white text-blue-950'
+                                className={`flex items-center space-x-3 px-4 py-3 rounded-xl transition-all duration-300 ${item.active
+                                    ? 'bg-white text-blue-950 shadow-lg'
                                     : 'text-blue-200/70 hover:bg-white/10 hover:text-white'
                                     }`}
                             >
@@ -315,15 +329,17 @@ export default function AddFine() {
                         ))}
                     </nav>
 
+                    {/* Logout */}
                     <div className="p-4 border-t border-white/10">
-                        <div className="bg-white/10 rounded-xl p-4">
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-blue-200/60 text-sm">Current Shift</span>
-                                <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                            </div>
-                            <div className="text-white font-bold">Day Shift</div>
-                            <div className="text-blue-200/60 text-sm">06:00 - 14:00</div>
-                        </div>
+                        <button
+                            onClick={handleLogout}
+                            className="w-full flex items-center space-x-3 px-4 py-3 text-blue-200/70 hover:bg-red-500 hover:text-white rounded-xl transition-all duration-300"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                            </svg>
+                            <span className="font-medium">Logout</span>
+                        </button>
                     </div>
                 </div>
             </aside>
@@ -623,7 +639,7 @@ export default function AddFine() {
 
                                         <div className="grid sm:grid-cols-2 gap-4">
                                             <div>
-                                                <label className="block text-sm font-semibold text-blue-950 mb-2">Phone Number</label>
+                                                <label className="block text-sm font-semibold text-blue-950 mb-2">Phone Number *</label>
                                                 <input
                                                     type="tel"
                                                     value={formData.driverPhone}
@@ -805,17 +821,12 @@ export default function AddFine() {
                                             </div>
                                         )}
 
-
-                                        {typeof window !== 'undefined' && formData.latitude && formData.longitude && (
+                                        {/* React Leaflet Map Component */}
+                                        {typeof window !== 'undefined' && (
                                            <LocationMap
-                                               markers={[{
-                                                   id: 'violation-location',
-                                                   lat: parseFloat(formData.latitude),
-                                                   lng: parseFloat(formData.longitude),
-                                                   title: formData.location || 'Violation Location',
-                                                   type: 'incident' as const,
-                                                   color: '#ef4444',
-                                               }]}
+                                               latitude={formData.latitude}
+                                               longitude={formData.longitude}
+                                               location={formData.location}
                                            />
                                         )}
 
@@ -964,7 +975,7 @@ export default function AddFine() {
                                     {step < 4 ? (
                                         <button
                                             onClick={() => setStep(step + 1)}
-                                            disabled={(step === 1 && (!formData.nicNumber || !formData.vehicleNumber || !formData.driverName)) ||
+                                            disabled={(step === 1 && (!formData.nicNumber || !formData.vehicleNumber || !formData.driverName || !formData.driverPhone)) ||
                                                 (step === 2 && formData.violations.length === 0) ||
                                                 (step === 3 && !formData.location)}
                                             className="flex items-center space-x-2 px-6 py-3 bg-blue-950 text-white font-semibold rounded-xl hover:bg-blue-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"

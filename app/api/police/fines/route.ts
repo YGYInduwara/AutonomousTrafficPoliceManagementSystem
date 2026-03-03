@@ -32,23 +32,34 @@ export async function GET(request: NextRequest) {
 
     const searchParams = request.nextUrl.searchParams;
     const type = searchParams.get('type');
+    const search = searchParams.get('search');
 
+    let query: any = {};
     let fines;
 
     if (decoded.role === 'police') {
       // Convert userId string to ObjectId for querying
       const officerId = new mongoose.Types.ObjectId(decoded.userId);
-      fines = await Fine.find({ officer_id: officerId })
-        .sort({ recorded_at: -1 });
-    } else if (decoded.role === 'admin') {
-      fines = await Fine.find()
-        .sort({ recorded_at: -1 });
-    } else {
+      query.officer_id = officerId;
+    } else if (decoded.role !== 'admin') {
       return NextResponse.json(
         { success: false, message: 'Permission denied' },
         { status: 403 }
       );
     }
+
+    // Add search filter if provided
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
+      query.$or = [
+        { driver_name: searchRegex },
+        { vehicle_number: searchRegex },
+        { nic: searchRegex },
+      ];
+    }
+
+    fines = await Fine.find(query)
+      .sort({ recorded_at: -1 });
 
     return NextResponse.json({ success: true, fines }, { status: 200 });
   } catch (error) {

@@ -8,7 +8,7 @@ import {
   Menu,
   X,
   ChevronDown,
-  Heart,
+  Star,
   LogIn,
   UserPlus,
   Phone,
@@ -128,7 +128,7 @@ export default function Header() {
             {/* Logo */}
             <Link href="/" className="flex items-center gap-3 group">
               <div className="w-10 h-10 bg-gradient-to-br from-blue-950 to-blue-900 rounded-xl flex items-center justify-center shadow-lg">
-                <Heart className="w-6 h-6 text-white fill-white" />
+                <Star className="w-6 h-6 text-white fill-white" />
               </div>
               <span className="text-2xl font-bold text-blue-950">
                 ATPMS
@@ -228,7 +228,7 @@ export default function Header() {
               ) : (
                 <>
                   <Link
-                    href="/login"
+                    href="/signin"
                     className="px-6 py-2 text-blue-950 font-semibold hover:text-blue-600 transition-colors"
                   >
                     Sign In

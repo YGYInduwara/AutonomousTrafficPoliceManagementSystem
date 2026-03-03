@@ -265,7 +265,6 @@ export default function AdminPolicemans() {
             ))}
           </nav>
         </aside>
-        <Header />
         <main className="min-h-screen bg-gray-100 py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-center h-96">
             <div className="text-center">
@@ -274,14 +273,12 @@ export default function AdminPolicemans() {
             </div>
           </div>
         </main>
-        <Footer />
       </>
     );
   }
 
   return (
     <>
-      <Header />
       <main className="min-h-screen bg-gray-100 py-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Header Section */}
@@ -759,7 +756,6 @@ export default function AdminPolicemans() {
         </div>
       )}
 
-      <Footer />
     </>
   );
 }

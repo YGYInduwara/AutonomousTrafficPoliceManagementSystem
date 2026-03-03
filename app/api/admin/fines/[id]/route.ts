@@ -1,3 +1,5 @@
+
+
 import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import Fine from '@/models/Fine';
@@ -111,6 +113,16 @@ export async function DELETE(
         }
 
         const { id } = await params;
+        const body = await request.json();
+        const { deletion_reason } = body;
+
+        // Validate deletion reason
+        if (!deletion_reason || !deletion_reason.trim()) {
+            return NextResponse.json(
+                { message: 'Deletion reason is required' },
+                { status: 400 }
+            );
+        }
 
         // Check if fine exists
         const fine = await Fine.findById(id);
@@ -118,8 +130,17 @@ export async function DELETE(
             return NextResponse.json({ message: 'Fine not found' }, { status: 404 });
         }
 
-        // Delete the fine
-        await Fine.findByIdAndDelete(id);
+        // Soft delete the fine
+        await Fine.findByIdAndUpdate(
+            id,
+            {
+                is_deleted: true,
+                deleted_at: new Date(),
+                deletion_reason: deletion_reason.trim(),
+                deleted_by: decoded.userId,
+            },
+            { new: true }
+        );
 
         return NextResponse.json({
             message: 'Fine deleted successfully',

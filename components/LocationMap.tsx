@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
+import L from 'leaflet';
 
 interface LocationMarker {
     id: string;
@@ -46,90 +47,101 @@ const initializeComponents = async () => {
 
 // Map content component
 function MapContent({
-    markers = [],
-    heatmapMode,
-    onMarkerClick,
-    TileLayer,
-    Marker,
-    Popup,
-    Circle,
-}: {
-    markers?: LocationMarker[];
-    heatmapMode?: boolean;
-    onMarkerClick?: (marker: LocationMarker) => void;
-    TileLayer: any;
-    Marker: any;
-    Popup: any;
-    Circle: any;
-}) {
-    // Early return if components not ready
-    if (!TileLayer || !Marker || !markers) return null;
+     markers = [],
+     heatmapMode,
+     onMarkerClick,
+     TileLayer,
+     Marker,
+     Popup,
+     Circle,
+ }: {
+     markers?: LocationMarker[];
+     heatmapMode?: boolean;
+     onMarkerClick?: (marker: LocationMarker) => void;
+     TileLayer: any;
+     Marker: any;
+     Popup: any;
+     Circle: any;
+ }) {
+     // Early return if components not ready
+     if (!TileLayer || !Marker || !markers) return null;
 
-    const displayMarkers = useMemo(
-        () => (heatmapMode ? markers.filter((m) => m.type === 'incident' || m.radius) : markers),
-        [markers, heatmapMode]
-    );
+     const displayMarkers = useMemo(
+         () => (heatmapMode ? markers.filter((m) => m.type === 'incident' || m.radius) : markers),
+         [markers, heatmapMode]
+     );
 
-    const heatmapCircles = useMemo(() => markers.filter((m) => m.radius), [markers]);
+     const heatmapCircles = useMemo(() => markers.filter((m) => m.radius), [markers]);
 
-    return (
-        <>
-            <TileLayer
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            />
+     // Create custom icon with placeholder image
+     const customIcon = useMemo(() => {
+         return L.icon({
+             iconUrl: '/placeholder.png',
+             iconSize: [32, 32],
+             iconAnchor: [16, 32],
+             popupAnchor: [0, -32],
+         });
+     }, []);
 
-            {heatmapMode &&
-                heatmapCircles.map((marker) => (
-                    <Circle
-                        key={`circle-${marker.id}`}
-                        center={[marker.lat, marker.lng]}
-                        radius={marker.radius || 500}
-                        pathOptions={{
-                            color: marker.color || '#ef4444',
-                            weight: 2,
-                            opacity: 0.6,
-                            fillOpacity: 0.3,
-                            fillColor: marker.color || '#ef4444',
-                        }}
-                    />
-                ))}
+     return (
+         <>
+             <TileLayer
+                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+             />
 
-            {displayMarkers.map((marker) => (
-                <Marker
-                    key={marker.id}
-                    position={[marker.lat, marker.lng]}
-                    eventHandlers={{
-                        click: () => {
-                            // Call both the marker's onClick and the component's onMarkerClick
-                            if (marker.onClick) {
-                                marker.onClick();
-                            }
-                            if (onMarkerClick) {
-                                onMarkerClick(marker);
-                            }
-                        },
-                    }}
-                >
-                    <Popup>
-                        <div className="text-sm">
-                            <strong>{marker.title}</strong>
-                            <p className="text-gray-600 text-xs mt-1">
-                                {marker.type === 'checkpoint' && '🚧 Checkpoint'}
-                                {marker.type === 'patrol' && '🚔 Patrol Point'}
-                                {marker.type === 'speed-trap' && '📸 Speed Trap'}
-                                {marker.type === 'incident' && '🚨 Incident'}
-                            </p>
-                            <p className="text-gray-600 text-xs mt-1">
-                                {marker.lat.toFixed(4)}, {marker.lng.toFixed(4)}
-                            </p>
-                        </div>
-                    </Popup>
-                </Marker>
-            ))}
-        </>
-    );
-}
+             {heatmapMode &&
+                 heatmapCircles.map((marker) => (
+                     <Circle
+                         key={`circle-${marker.id}`}
+                         center={[marker.lat, marker.lng]}
+                         radius={marker.radius || 500}
+                         pathOptions={{
+                             color: marker.color || '#ef4444',
+                             weight: 2,
+                             opacity: 0.6,
+                             fillOpacity: 0.3,
+                             fillColor: marker.color || '#ef4444',
+                         }}
+                     />
+                 ))}
+
+             {displayMarkers.map((marker) => (
+                 <Marker
+                     key={marker.id}
+                     position={[marker.lat, marker.lng]}
+                     icon={customIcon}
+                     eventHandlers={{
+                         click: () => {
+                             // Call both the marker's onClick and the component's onMarkerClick
+                             if (marker.onClick) {
+                                 marker.onClick();
+                             }
+                             if (onMarkerClick) {
+                                 onMarkerClick(marker);
+                             }
+                         },
+                     }}
+                 >
+                     <Popup>
+                         <div className="text-sm">
+                             <strong>{marker.title}</strong>
+                             <p className="text-gray-600 text-xs mt-1">
+                                 {marker.type === 'checkpoint' && '🚧 Checkpoint'}
+                                 {marker.type === 'patrol' && '🚔 Patrol Point'}
+                                 {marker.type === 'speed-trap' && '📸 Speed Trap'}
+                                 {marker.type === 'incident' && '🚨 Incident'}
+                             </p>
+                             <p className="text-gray-600 text-xs mt-1">
+                                 {marker.lat.toFixed(4)}, {marker.lng.toFixed(4)}
+                             </p>
+                         </div>
+                     </Popup>
+                 </Marker>
+             ))}
+         </>
+     );
+ }
 
 export default function LocationMap({
     markers,
