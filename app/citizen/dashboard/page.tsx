@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -16,7 +16,33 @@ interface Vault {
   };
   status: 'open' | 'under_review' | 'escalated_to_court' | 'closed' | 'archived';
   citizen_decision: 'pending' | 'accept' | 'dispute';
+  allowed_users?: string[];
   opened_at: string;
+}
+
+interface Recommendation {
+  rank: number;
+  name: string;
+  match_score: number;
+  within_budget: boolean;
+  explanation: string;
+  _id?: string;
+  specialization?: string;
+  rating?: number;
+  hourlyRate?: number;
+  phone?: string;
+}
+
+interface Lawyer {
+  _id: string;
+  name: string;
+  specialization: string;
+  rating: number;
+  hourlyRate: number;
+  casesHandled: number;
+  experienceLevel: string;
+  phone: string;
+  email: string;
 }
 
 export default function CitizenDashboard() {
@@ -27,10 +53,27 @@ export default function CitizenDashboard() {
   const [user, setUser] = useState<any>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // AI Lawyer Recommendation state
+  const [aiVault, setAiVault] = useState<Vault | null>(null);
+  const [aiBudget, setAiBudget] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResults, setAiResults] = useState<Recommendation[]>([]);
+  const [aiError, setAiError] = useState('');
+
+  // Book Lawyer state
+  const [bookingVault, setBookingVault] = useState<Vault | null>(null);
+  const [lawyers, setLawyers] = useState<Lawyer[]>([]);
+  const [lawyersLoading, setLawyersLoading] = useState(false);
+  const [selectedLawyerId, setSelectedLawyerId] = useState('');
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [bookingSuccess, setBookingSuccess] = useState('');
+  const [bookingError, setBookingError] = useState('');
+  const [lawyerSearch, setLawyerSearch] = useState('');
+
   useEffect(() => {
     const checkAuth = () => {
       const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
-      const userData = localStorage.getItem('user');
+      const userData = localStorage.getItem('user') || localStorage.getItem('citizen_user');
 
       if (!token || !userData) {
         router.push('/login');
@@ -85,6 +128,140 @@ export default function CitizenDashboard() {
     router.push('/login');
   };
 
+  const openAiModal = (e: React.MouseEvent, vault: Vault) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setAiVault(vault);
+    setAiBudget('');
+    setAiResults([]);
+    setAiError('');
+  };
+
+  const closeAiModal = () => {
+    setAiVault(null);
+    setAiBudget('');
+    setAiResults([]);
+    setAiError('');
+    setAiLoading(false);
+  };
+
+  // â”€â”€ Book Lawyer handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const openBookingModal = async (e: React.MouseEvent, vault: Vault) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setBookingVault(vault);
+    setSelectedLawyerId('');
+    setBookingSuccess('');
+    setBookingError('');
+    setLawyerSearch('');
+    setLawyersLoading(true);
+    try {
+      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
+      const res = await fetch('/api/lawyers?limit=50', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      setLawyers(data.data || []);
+    } catch {
+      setBookingError('Failed to load lawyers. Please try again.');
+    } finally {
+      setLawyersLoading(false);
+    }
+  };
+
+  const closeBookingModal = () => {
+    setBookingVault(null);
+    setSelectedLawyerId('');
+    setBookingSuccess('');
+    setBookingError('');
+    setLawyerSearch('');
+  };
+
+  const handleBookLawyer = async () => {
+    if (!bookingVault || !selectedLawyerId) return;
+    setBookingLoading(true);
+    setBookingError('');
+    try {
+      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
+      const res = await fetch(`/api/vaults/${bookingVault.vault_id}/lawyer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ lawyer_id: selectedLawyerId }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setBookingError(data.message || 'Failed to book lawyer');
+      } else {
+        setBookingSuccess('Lawyer booked! Opening chat...');
+        setTimeout(() => {
+          closeBookingModal();
+          router.push(`/citizen/chat/${bookingVault.vault_id}`);
+        }, 1500);
+      }
+    } catch {
+      setBookingError('Network error. Please try again.');
+    } finally {
+      setBookingLoading(false);
+    }
+  };
+
+  const getAiRecommendations = async () => {
+    if (!aiVault) return;
+    const budgetNum = Number(aiBudget);
+    if (!budgetNum || budgetNum <= 0) {
+      setAiError('Please enter a valid hourly budget (greater than 0).');
+      return;
+    }
+
+    setAiLoading(true);
+    setAiError('');
+    setAiResults([]);
+
+    try {
+      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
+      const res = await fetch('/api/ai/recommend-lawyer', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          violation_name: aiVault.fine_id.violation_name,
+          fine_amount: aiVault.fine_id.fine_amount,
+          case_status: aiVault.status,
+          budget: budgetNum,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!data.success) {
+        setAiError(data.message || 'Failed to get recommendations.');
+      } else {
+        setAiResults(data.recommendations || []);
+      }
+    } catch {
+      setAiError('Network error. Please check your connection and try again.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const renderStars = (rating: number) => (
+    <div className="flex items-center space-x-0.5">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <svg
+          key={star}
+          className={`w-3.5 h-3.5 ${star <= Math.round(rating) ? 'text-yellow-400' : 'text-gray-300'}`}
+          fill="currentColor"
+          viewBox="0 0 20 20"
+        >
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+        </svg>
+      ))}
+    </div>
+  );
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'open':
@@ -134,9 +311,7 @@ export default function CitizenDashboard() {
         <div className="flex flex-col h-full">
           <div className="p-6 border-b border-white/10">
             <Link href="/citizen/dashboard" className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-                <span className="text-blue-950 font-black text-lg">A</span>
-              </div>
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
               <div>
                 <span className="text-white font-bold text-xl block">ATPMS</span>
                 <span className="text-blue-200/60 text-xs">Citizen Portal</span>
@@ -197,6 +372,21 @@ export default function CitizenDashboard() {
                 />
               </svg>
               <span>Profile</span>
+            </Link>
+
+            <Link
+              href="/lawyer/marketplace"
+              className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 hover:text-white transition-all"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+                />
+              </svg>
+              <span>Find Lawyer</span>
             </Link>
           </nav>
 
@@ -362,16 +552,49 @@ export default function CitizenDashboard() {
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-2 text-blue-600 font-semibold">
-                    <span>{vault.citizen_decision === 'pending' ? 'Review & Decide' : 'View Details'}</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M9 5l7 7-7 7"
-                      />
-                    </svg>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2 text-blue-600 font-semibold">
+                      <span>{vault.citizen_decision === 'pending' ? 'Review & Decide' : 'View Details'}</span>
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                      </svg>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* Book Lawyer â€” only when no lawyer assigned yet */}
+                      {(!vault.allowed_users || vault.allowed_users.length <= 2) && !['closed', 'archived'].includes(vault.status) && (
+                        <button
+                          onClick={(e) => openBookingModal(e, vault)}
+                          className="flex items-center space-x-1 px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg transition-all shadow-sm"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                          </svg>
+                          <span>Book Lawyer</span>
+                        </button>
+                      )}
+                      {/* Chat â€” always visible, label changes based on lawyer assignment */}
+                      <button
+                        onClick={(e) => { e.preventDefault(); router.push(`/citizen/chat/${vault.vault_id}`); }}
+                        className={`flex items-center space-x-1 px-3 py-1.5 text-white text-xs font-bold rounded-lg transition-all shadow-sm ${vault.allowed_users && vault.allowed_users.length > 2 ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-400 hover:bg-gray-500'}`}
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                        </svg>
+                        <span>{vault.allowed_users && vault.allowed_users.length > 2 ? 'Chat with Lawyer' : 'Chat'}</span>
+                      </button>
+                      {/* AI Lawyer recommendation */}
+                      {!['closed', 'archived'].includes(vault.status) && (
+                        <button
+                          onClick={(e) => openAiModal(e, vault)}
+                          className="flex items-center space-x-1 px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs font-bold rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all shadow-sm"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                          </svg>
+                          <span>AI Match</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </Link>
               ))}
@@ -379,6 +602,308 @@ export default function CitizenDashboard() {
           )}
         </div>
       </main>
+
+      {/* â•â•â•â•â•â•â•â•â•â•â•â• AI LAWYER RECOMMENDATION MODAL â•â•â•â•â•â•â•â•â•â•â•â• */}
+      {aiVault && (
+        <div
+          className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+          onClick={closeAiModal}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal header */}
+            <div className="sticky top-0 bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4 rounded-t-3xl flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 bg-white/20 rounded-xl flex items-center justify-center">
+                  <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 className="text-white font-black text-lg">AI Lawyer Finder</h2>
+                  <p className="text-white/70 text-xs">Powered by AI analysis</p>
+                </div>
+              </div>
+              <button onClick={closeAiModal} className="text-white/70 hover:text-white text-2xl font-light">Ã—</button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {/* Case summary */}
+              <div className="bg-blue-50 rounded-2xl p-4">
+                <p className="text-xs font-bold text-blue-800/60 uppercase tracking-wider mb-3">Your Case</p>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-blue-800/60">Violation</p>
+                    <p className="font-bold text-blue-950">{aiVault.fine_id.violation_name}</p>
+                  </div>
+                  <div>
+                    <p className="text-blue-800/60">Fine Amount</p>
+                    <p className="font-bold text-red-600">LKR {aiVault.fine_id.fine_amount.toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-blue-800/60">Status</p>
+                    <p className="font-semibold text-blue-950 capitalize">{aiVault.status.replace(/_/g, ' ')}</p>
+                  </div>
+                  <div>
+                    <p className="text-blue-800/60">Vehicle</p>
+                    <p className="font-semibold text-blue-950">{aiVault.fine_id.vehicle_number}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Budget input */}
+              {aiResults.length === 0 && !aiLoading && (
+                <div>
+                  <label className="block text-sm font-bold text-gray-800 mb-2">
+                    Your Hourly Budget (LKR)
+                    <span className="text-red-500 ml-1">*</span>
+                  </label>
+                  <div className="flex items-center space-x-3">
+                    <div className="relative flex-1">
+                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-semibold text-sm">LKR</span>
+                      <input
+                        type="number"
+                        value={aiBudget}
+                        onChange={(e) => { setAiBudget(e.target.value); setAiError(''); }}
+                        placeholder="e.g. 5000"
+                        min="1"
+                        className="w-full pl-14 pr-4 py-3 bg-gray-50 border-2 border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none font-semibold"
+                      />
+                    </div>
+                    <span className="text-gray-500 text-sm">/hour</span>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1.5">AI will prioritise lawyers whose hourly rate fits your budget.</p>
+
+                  {aiError && (
+                    <div className="mt-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
+                      {aiError}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={getAiRecommendations}
+                    disabled={!aiBudget}
+                    className="mt-4 w-full py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold rounded-xl hover:from-indigo-700 hover:to-purple-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                    </svg>
+                    <span>Get AI Recommendations</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Loading */}
+              {aiLoading && (
+                <div className="flex flex-col items-center py-10 space-y-4">
+                  <div className="relative">
+                    <div className="w-14 h-14 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                      </svg>
+                    </div>
+                  </div>
+                  <p className="text-gray-700 font-semibold">AI is analysing lawyers for your case...</p>
+                  <p className="text-gray-400 text-sm">This may take a few seconds</p>
+                </div>
+              )}
+
+              {/* Results */}
+              {aiResults.length > 0 && !aiLoading && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-black text-blue-950">Top Recommendations</h3>
+                    <button
+                      onClick={() => { setAiResults([]); setAiBudget(''); setAiError(''); }}
+                      className="text-xs text-indigo-600 hover:underline font-semibold"
+                    >
+                      â† Search Again
+                    </button>
+                  </div>
+
+                  {aiError && (
+                    <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
+                      {aiError}
+                    </div>
+                  )}
+
+                  {aiResults.map((rec) => (
+                    <div
+                      key={rec.rank}
+                      className="border-2 border-gray-100 rounded-2xl p-4 hover:border-indigo-200 transition-colors"
+                    >
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center space-x-3">
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-sm ${rec.rank === 1 ? 'bg-yellow-400 text-yellow-900' : rec.rank === 2 ? 'bg-gray-200 text-gray-700' : 'bg-orange-200 text-orange-800'}`}>
+                            #{rec.rank}
+                          </div>
+                          <div>
+                            <p className="font-bold text-gray-900">{rec.name}</p>
+                            <p className="text-xs text-gray-500">{rec.specialization}</p>
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end space-y-1">
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${rec.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                            {rec.within_budget ? 'âœ“ Within Budget' : 'â†‘ Over Budget'}
+                          </span>
+                          <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">
+                            Match: {rec.match_score}/10
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center space-x-4 mb-3 text-sm">
+                        <div className="flex items-center space-x-1">
+                          {renderStars(rec.rating ?? 0)}
+                          <span className="text-gray-600 font-semibold ml-1">{(rec.rating ?? 0).toFixed(1)}</span>
+                        </div>
+                        <span className="text-gray-400">â€¢</span>
+                        <span className="text-gray-600 font-semibold">LKR {(rec.hourlyRate ?? 0).toLocaleString()}/hr</span>
+                        {rec.phone && (
+                          <>
+                            <span className="text-gray-400">â€¢</span>
+                            <span className="text-gray-600">{rec.phone}</span>
+                          </>
+                        )}
+                      </div>
+
+                      <p className="text-sm text-gray-600 leading-relaxed mb-3 bg-gray-50 rounded-xl p-3 italic">
+                        &ldquo;{rec.explanation}&rdquo;
+                      </p>
+
+                      <button
+                        onClick={() => router.push('/lawyer/marketplace')}
+                        className="w-full py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-sm font-bold rounded-xl hover:from-indigo-700 hover:to-purple-700 transition-all"
+                      >
+                        Book This Lawyer â†’
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Modal footer */}
+            <div className="sticky bottom-0 bg-gray-50 border-t border-gray-100 px-6 py-4 rounded-b-3xl">
+              <button
+                onClick={closeAiModal}
+                className="w-full py-2.5 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:bg-gray-100 transition-colors text-sm"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* â•â•â•â•â•â•â•â•â•â•â•â• BOOK LAWYER MODAL â•â•â•â•â•â•â•â•â•â•â•â• */}
+      {bookingVault && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={closeBookingModal}>
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+
+            {/* Header */}
+            <div className="bg-gradient-to-r from-blue-700 to-blue-900 px-6 py-4 rounded-t-3xl flex items-center justify-between flex-shrink-0">
+              <div>
+                <h2 className="text-white font-black text-lg">Book a Lawyer</h2>
+                <p className="text-blue-200 text-xs font-mono mt-0.5">{bookingVault.vault_id} Â· {bookingVault.fine_id.violation_name}</p>
+              </div>
+              <button onClick={closeBookingModal} className="text-white/70 hover:text-white text-2xl font-light">Ã—</button>
+            </div>
+
+            {/* Search */}
+            <div className="px-6 pt-4 flex-shrink-0">
+              <input
+                type="text"
+                value={lawyerSearch}
+                onChange={(e) => setLawyerSearch(e.target.value)}
+                placeholder="Search by name or specialization..."
+                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Lawyer List */}
+            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+              {lawyersLoading ? (
+                <div className="flex justify-center py-10">
+                  <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-700 rounded-full animate-spin" />
+                </div>
+              ) : lawyers.length === 0 ? (
+                <p className="text-center text-gray-500 py-10">No lawyers available</p>
+              ) : (
+                lawyers
+                  .filter((l) =>
+                    !lawyerSearch ||
+                    l.name.toLowerCase().includes(lawyerSearch.toLowerCase()) ||
+                    l.specialization.toLowerCase().includes(lawyerSearch.toLowerCase())
+                  )
+                  .map((lawyer) => (
+                    <button
+                      key={lawyer._id}
+                      onClick={() => setSelectedLawyerId(lawyer._id === selectedLawyerId ? '' : lawyer._id)}
+                      className={`w-full text-left p-4 rounded-2xl border-2 transition-all ${
+                        selectedLawyerId === lawyer._id
+                          ? 'border-blue-700 bg-blue-50'
+                          : 'border-gray-100 hover:border-blue-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <p className="font-bold text-gray-900">{lawyer.name}</p>
+                            {selectedLawyerId === lawyer._id && (
+                              <span className="px-2 py-0.5 bg-blue-700 text-white text-xs font-bold rounded-full">Selected</span>
+                            )}
+                          </div>
+                          <p className="text-sm text-gray-500">{lawyer.specialization} Â· {lawyer.experienceLevel}</p>
+                          <div className="flex items-center gap-3 mt-2 text-xs text-gray-600">
+                            <span className="flex items-center gap-1">
+                              <svg className="w-3.5 h-3.5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                              </svg>
+                              {lawyer.rating.toFixed(1)}
+                            </span>
+                            <span>{lawyer.casesHandled} cases</span>
+                            <span>{lawyer.phone}</span>
+                          </div>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className="font-black text-blue-950 text-lg">LKR {lawyer.hourlyRate.toLocaleString()}</p>
+                          <p className="text-xs text-gray-400">per hour</p>
+                        </div>
+                      </div>
+                    </button>
+                  ))
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-gray-100 flex-shrink-0 space-y-3">
+              {bookingError && (
+                <div className="px-4 py-2 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">{bookingError}</div>
+              )}
+              {bookingSuccess && (
+                <div className="px-4 py-2 bg-green-50 border border-green-200 rounded-xl text-green-700 text-sm font-semibold">{bookingSuccess}</div>
+              )}
+              <div className="flex gap-3">
+                <button onClick={closeBookingModal} className="flex-1 py-3 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:bg-gray-50 transition-colors text-sm">
+                  Cancel
+                </button>
+                <button
+                  onClick={handleBookLawyer}
+                  disabled={!selectedLawyerId || bookingLoading || !!bookingSuccess}
+                  className="flex-1 py-3 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm"
+                >
+                  {bookingLoading ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : null}
+                  {bookingLoading ? 'Booking...' : 'Confirm Booking'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

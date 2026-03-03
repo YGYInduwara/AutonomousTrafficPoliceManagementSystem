@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
       user_id: new mongoose.Types.ObjectId(decoded.userId),
       action: 'read',
       resource_type: 'complaint',
-      resource_id: null,
+      resource_id: new mongoose.Types.ObjectId(decoded.userId),
       description: `Complaints list accessed with filters: status=${status}, priority=${priority}, type=${complaint_type}`,
     }).save();
 

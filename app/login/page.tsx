@@ -33,9 +33,15 @@ export default function LoginPage() {
         password: formData.password,
       });
 
-      const { token, user } = response.data;
+      const { token, user, mustResetPassword } = response.data;
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
+
+      // Force password reset for auto-created accounts
+      if (mustResetPassword) {
+        router.push('/reset-password');
+        return;
+      }
 
       // Redirect based on role
       let redirectUrl = '/login';

@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
       user_id: new mongoose.Types.ObjectId(decoded.userId),
       action: 'read',
       resource_type: 'verdict',
-      resource_id: null,
+      resource_id: new mongoose.Types.ObjectId(decoded.userId),
       description: `Verdicts list accessed by ${decoded.role}`,
     }).save();
 

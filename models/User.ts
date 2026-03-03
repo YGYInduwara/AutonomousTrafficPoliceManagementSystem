@@ -15,6 +15,8 @@ export interface IUser extends Document {
   rating?: number;
   hourlyRate?: number;
   isVerified: boolean;
+  mustResetPassword?: boolean;
+  isAutoCreated?: boolean;
   language_preference?: 'en' | 'si' | 'ta';
   createdAt: Date;
   updatedAt: Date;
@@ -86,6 +88,14 @@ const UserSchema = new Schema<IUser>(
       default: undefined,
     },
     isVerified: {
+      type: Boolean,
+      default: false,
+    },
+    mustResetPassword: {
+      type: Boolean,
+      default: false,
+    },
+    isAutoCreated: {
       type: Boolean,
       default: false,
     },

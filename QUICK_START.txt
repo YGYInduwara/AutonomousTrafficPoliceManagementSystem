@@ -2,7 +2,7 @@
   ATPMS - RBAC SYSTEM - QUICK START
 ================================================================================
 
-🚀 GET STARTED IN 5 MINUTES:
+ GET STARTED IN 5 MINUTES:
 
 1. Install Dependencies
    $ npm install
@@ -261,7 +261,7 @@ Your RBAC system is fully implemented and ready to use.
 
 Start with: RBAC_START_HERE.md
 
-Happy coding! 🚀
+Happy coding! 
 
 ================================================================================
 Status: ✅ Production Ready

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -42,7 +42,7 @@ export default function CourtDashboard() {
   // Error state
   const [error, setError] = useState('');
 
-  // ═══════════════════════ AUTH CHECK ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• AUTH CHECK â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   useEffect(() => {
     const checkAuth = () => {
       const token = localStorage.getItem('token');
@@ -70,7 +70,7 @@ export default function CourtDashboard() {
     checkAuth();
   }, [router]);
 
-  // ═══════════════════════ FETCH DASHBOARD ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• FETCH DASHBOARD â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   useEffect(() => {
     if (!user) return;
 
@@ -114,7 +114,7 @@ export default function CourtDashboard() {
     fetchDashboard();
   }, [user]);
 
-  // ═══════════════════════ HANDLERS ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• HANDLERS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -268,7 +268,7 @@ export default function CourtDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50/30">
-      {/* ════════════════════ SIDEBAR ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• SIDEBAR â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       <aside
         className={`fixed inset-y-0 left-0 w-72 bg-blue-950 transform ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
@@ -278,9 +278,7 @@ export default function CourtDashboard() {
           {/* Logo */}
           <div className="p-6 border-b border-white/10">
             <Link href="/court/dashboard" className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-                <span className="text-blue-950 font-black text-lg">A</span>
-              </div>
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
               <div>
                 <span className="text-white font-bold text-xl block">ATPMS</span>
                 <span className="text-blue-200/60 text-xs">Court Portal</span>
@@ -312,26 +310,26 @@ export default function CourtDashboard() {
               <span>Dashboard</span>
             </Link>
 
-            <button className="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
+            <Link href="/court/hearings" className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
               <span>Hearings</span>
-            </button>
+            </Link>
 
-            <button className="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
+            <Link href="/court/verdicts" className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               <span>Verdicts</span>
-            </button>
+            </Link>
 
-            <button className="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
+            <Link href="/court/appeals" className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
               <span>Appeals</span>
-            </button>
+            </Link>
           </nav>
 
           {/* Logout */}
@@ -354,7 +352,7 @@ export default function CourtDashboard() {
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
-      {/* ════════════════════ MAIN CONTENT ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• MAIN CONTENT â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       <main className="lg:ml-72">
         {/* Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-blue-100 shadow-sm">
@@ -532,7 +530,7 @@ export default function CourtDashboard() {
         </div>
       </main>
 
-      {/* ════════════════════ CASE DETAILS MODAL ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• CASE DETAILS MODAL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       {showCaseModal && selectedCase && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">

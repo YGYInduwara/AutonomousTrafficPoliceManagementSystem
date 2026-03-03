@@ -151,8 +151,8 @@ export async function GET(request: NextRequest) {
     await new AuditLog({
       user_id: new mongoose.Types.ObjectId(decoded.userId),
       action: 'read',
-      resource_type: 'court_dashboard',
-      resource_id: null,
+      resource_type: 'user',
+      resource_id: new mongoose.Types.ObjectId(decoded.userId),
       description: `Court dashboard accessed by ${decoded.role}`,
     }).save();
 

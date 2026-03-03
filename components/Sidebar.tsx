@@ -1,4 +1,4 @@
-// app/components/Sidebar.tsx
+﻿// app/components/Sidebar.tsx
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -42,8 +42,8 @@ export default function Sidebar({ userType }: SidebarProps) {
       {/* Logo */}
       <div className="p-6 border-b border-white/10">
         <Link href="/" className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-            <span className="text-blue-950 font-black text-lg">A</span>
+          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden">
+            <img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" />
           </div>
           <span className="text-white font-bold text-xl">ATPMS</span>
         </Link>

@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -36,7 +36,7 @@ export default function AnalyticsDashboard() {
   const [selectedOfficerDetail, setSelectedOfficerDetail] = useState<OfficerAnalytics | null>(null);
   const [showOfficerModal, setShowOfficerModal] = useState(false);
 
-  // ═══════════════════════ AUTH CHECK ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• AUTH CHECK â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   useEffect(() => {
     const checkAuth = () => {
       const token = localStorage.getItem('token');
@@ -64,7 +64,7 @@ export default function AnalyticsDashboard() {
     checkAuth();
   }, [router]);
 
-  // ═══════════════════════ FETCH ANALYTICS ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• FETCH ANALYTICS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   const fetchAnalytics = useCallback(async () => {
     if (!user) return;
 
@@ -100,7 +100,7 @@ export default function AnalyticsDashboard() {
     }
   }, [user, period, selectedOfficer, fetchAnalytics]);
 
-  // ═══════════════════════ HANDLERS ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• HANDLERS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -117,7 +117,7 @@ export default function AnalyticsDashboard() {
     setSelectedOfficerDetail(null);
   };
 
-  // ═══════════════════════ CALCULATIONS ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• CALCULATIONS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   const departments = [...new Set(analyticsData.map((o) => o.department))];
   const filteredOfficers = selectedDepartment
     ? analyticsData.filter((o) => o.department === selectedDepartment)
@@ -148,11 +148,11 @@ export default function AnalyticsDashboard() {
   const getTrendIcon = (trend: string) => {
     switch (trend) {
       case 'improving':
-        return '📈';
+        return 'ðŸ“ˆ';
       case 'declining':
-        return '📉';
+        return 'ðŸ“‰';
       default:
-        return '→';
+        return 'â†’';
     }
   };
 
@@ -175,7 +175,7 @@ export default function AnalyticsDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50/30">
-      {/* ════════════════════ SIDEBAR ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• SIDEBAR â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       <aside
         className={`fixed inset-y-0 left-0 w-72 bg-blue-950 transform ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
@@ -185,9 +185,7 @@ export default function AnalyticsDashboard() {
           {/* Logo */}
           <div className="p-6 border-b border-white/10">
             <Link href="/admin/dashboard" className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-                <span className="text-blue-950 font-black text-lg">A</span>
-              </div>
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
               <div>
                 <span className="text-white font-bold text-xl block">ATPMS</span>
                 <span className="text-blue-200/60 text-xs">Admin Portal</span>
@@ -247,7 +245,7 @@ export default function AnalyticsDashboard() {
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
-      {/* ════════════════════ MAIN CONTENT ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• MAIN CONTENT â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       <main className="lg:ml-72">
         {/* Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-blue-100 shadow-sm">
@@ -462,7 +460,7 @@ export default function AnalyticsDashboard() {
         </div>
       </main>
 
-      {/* ════════════════════ OFFICER DETAILS MODAL ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• OFFICER DETAILS MODAL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       {showOfficerModal && selectedOfficerDetail && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">

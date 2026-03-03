@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -175,10 +175,19 @@ export default function CitizenVaultPage() {
                 return;
             }
 
-            // Store token in localStorage for persistence
+            // Store token + user profile in localStorage for persistence
             localStorage.setItem('citizen_token', data.token);
             localStorage.setItem('citizen_nic', nic.trim().toUpperCase());
             localStorage.setItem('current_vault_id', vaultId);
+
+            // Store citizen user object so citizen dashboard auth check passes
+            const citizenUser = {
+              role: 'user',
+              nic: nic.trim().toUpperCase(),
+              name: data.vault?.fine_id?.driver_name || 'Citizen',
+            };
+            localStorage.setItem('user', JSON.stringify(citizenUser));
+            localStorage.setItem('citizen_user', JSON.stringify(citizenUser));
 
             setToken(data.token);
             setVaultData(data.vault);
@@ -305,9 +314,7 @@ export default function CitizenVaultPage() {
             <header className="bg-blue-950 shadow-lg">
                 <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
                     <div className="flex items-center space-x-3">
-                        <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-                            <span className="text-blue-950 font-black text-lg">A</span>
-                        </div>
+                        <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
                         <div>
                             <span className="text-white font-bold text-lg">ATPMS</span>
                             <span className="hidden sm:inline text-white/60 text-sm ml-2">Evidence Vault Access</span>
@@ -599,14 +606,31 @@ export default function CitizenVaultPage() {
                                                         src={file.file_url}
                                                         alt={file.original_name}
                                                         className="w-full h-full object-cover"
+                                                        onError={(e) => {
+                                                            const t = e.target as HTMLImageElement;
+                                                            t.onerror = null;
+                                                            t.src = '/placeholder.png';
+                                                            t.className = 'w-full h-full object-contain p-6 opacity-40';
+                                                        }}
                                                     />
                                                 </div>
                                             ) : file.file_type === 'video' ? (
-                                                <div className="aspect-video bg-gray-900 relative">
+                                                <div className="aspect-video bg-gray-900 relative flex items-center justify-center">
                                                     <video
                                                         src={file.file_url}
                                                         controls
                                                         className="w-full h-full object-contain"
+                                                        onError={(e) => {
+                                                            const t = e.target as HTMLVideoElement;
+                                                            t.style.display = 'none';
+                                                            const parent = t.parentElement;
+                                                            if (parent && !parent.querySelector('.video-error')) {
+                                                                const msg = document.createElement('p');
+                                                                msg.className = 'video-error text-gray-400 text-sm text-center px-4';
+                                                                msg.textContent = 'Video file not available';
+                                                                parent.appendChild(msg);
+                                                            }
+                                                        }}
                                                     />
                                                 </div>
                                             ) : (

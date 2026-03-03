@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -72,11 +72,11 @@ export default function LawyerMarketplace() {
   // Error state
   const [error, setError] = useState('');
 
-  // ═══════════════════════ AUTH CHECK ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• AUTH CHECK â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   useEffect(() => {
     const checkAuth = () => {
-      const token = localStorage.getItem('token');
-      const userData = localStorage.getItem('user');
+      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
+      const userData = localStorage.getItem('user') || localStorage.getItem('citizen_user');
 
       if (!token || !userData) {
         router.push('/login');
@@ -97,13 +97,13 @@ export default function LawyerMarketplace() {
     checkAuth();
   }, [router]);
 
-  // ═══════════════════════ FETCH LAWYERS ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• FETCH LAWYERS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   const fetchLawyers = useCallback(async () => {
     setMarketplaceLoading(true);
     setError('');
 
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
       const params = new URLSearchParams();
 
       params.append('page', filters.page.toString());
@@ -135,14 +135,14 @@ export default function LawyerMarketplace() {
     }
   }, [filters]);
 
-  // ═══════════════════════ FETCH CASES ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• FETCH CASES â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   useEffect(() => {
-    if (!user || !['judge', 'court_staff', 'citizen', 'admin'].includes(user.role)) return;
+    if (!user || !['judge', 'court_staff', 'user', 'admin'].includes(user.role)) return;
 
     const fetchCases = async () => {
       try {
-        const token = localStorage.getItem('token');
-        const res = await fetch('/api/vaults?status=escalated_to_court&limit=100', {
+        const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
+        const res = await fetch('/api/vaults?limit=100', {
           headers: { Authorization: `Bearer ${token}` },
         });
 
@@ -159,17 +159,20 @@ export default function LawyerMarketplace() {
     fetchCases();
   }, [user]);
 
-  // ═══════════════════════ FETCH LAWYERS ON FILTER CHANGE ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• FETCH LAWYERS ON FILTER CHANGE â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   useEffect(() => {
     if (user) {
       fetchLawyers();
     }
   }, [user, filters, fetchLawyers]);
 
-  // ═══════════════════════ HANDLERS ═══════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• HANDLERS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    localStorage.removeItem('citizen_token');
+    localStorage.removeItem('citizen_user');
+    localStorage.removeItem('citizen_nic');
     router.push('/login');
   };
 
@@ -228,7 +231,7 @@ export default function LawyerMarketplace() {
     setBookingLoading(true);
 
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
 
       const res = await fetch(`/api/vaults/${bookingForm.vault_id}/lawyer`, {
         method: 'POST',
@@ -250,11 +253,10 @@ export default function LawyerMarketplace() {
         return;
       }
 
-      setBookingSuccess('Lawyer assigned successfully!');
+      setBookingSuccess('Lawyer assigned! Redirecting to chat...');
       setTimeout(() => {
         closeBooking();
-        // Refresh cases
-        fetchLawyers();
+        router.push(`/citizen/chat/${bookingForm.vault_id}`);
       }, 1500);
     } catch (err) {
       console.error('Booking error:', err);
@@ -294,7 +296,7 @@ export default function LawyerMarketplace() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50/30">
-      {/* ════════════════════ SIDEBAR ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• SIDEBAR â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       <aside
         className={`fixed inset-y-0 left-0 w-72 bg-blue-950 transform ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
@@ -303,10 +305,8 @@ export default function LawyerMarketplace() {
         <div className="flex flex-col h-full">
           {/* Logo */}
           <div className="p-6 border-b border-white/10">
-            <Link href="/court/dashboard" className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-                <span className="text-blue-950 font-black text-lg">A</span>
-              </div>
+            <Link href="/lawyer/dashboard" className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
               <div>
                 <span className="text-white font-bold text-xl block">ATPMS</span>
                 <span className="text-blue-200/60 text-xs">Marketplace</span>
@@ -331,7 +331,7 @@ export default function LawyerMarketplace() {
 
           {/* Navigation */}
           <nav className="flex-1 p-4 space-y-2">
-            <Link href="/court/dashboard" className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
+            <Link href="/lawyer/dashboard" className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
               </svg>
@@ -366,7 +366,7 @@ export default function LawyerMarketplace() {
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
-      {/* ════════════════════ MAIN CONTENT ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• MAIN CONTENT â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       <main className="lg:ml-72">
         {/* Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-blue-100 shadow-sm">
@@ -594,7 +594,7 @@ export default function LawyerMarketplace() {
         </div>
       </main>
 
-      {/* ════════════════════ PROFILE MODAL ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• PROFILE MODAL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       {showProfileModal && selectedLawyer && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
@@ -688,7 +688,7 @@ export default function LawyerMarketplace() {
         </div>
       )}
 
-      {/* ════════════════════ BOOKING MODAL ════════════════════ */}
+      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• BOOKING MODAL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       {showBookingModal && selectedLawyer && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full">
@@ -737,8 +737,8 @@ export default function LawyerMarketplace() {
                 >
                   <option value="">Choose a case...</option>
                   {cases.map((caseItem: any) => (
-                    <option key={caseItem._id} value={caseItem._id}>
-                      {caseItem.case_number || caseItem.vault_id || caseItem._id} - LKR {(caseItem.fine_id?.fine_amount || 0).toLocaleString()}
+                    <option key={caseItem._id} value={caseItem.vault_id}>
+                      {caseItem.vault_id} â€” {caseItem.fine_id?.violation_name || 'Violation'} â€” LKR {(caseItem.fine_id?.fine_amount || 0).toLocaleString()}
                     </option>
                   ))}
                 </select>

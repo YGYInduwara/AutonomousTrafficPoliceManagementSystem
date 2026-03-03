@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     const sortOrder = searchParams.get('sortOrder') || 'desc';
 
     // Build query for lawyers only
-    const query: any = { role: 'lawyer', isVerified: true };
+    const query: any = { role: 'lawyer' };
 
     // Specialization filter (case-insensitive)
     if (specialization && specialization.trim()) {
@@ -143,8 +143,8 @@ export async function GET(request: NextRequest) {
     await new AuditLog({
       user_id: new mongoose.Types.ObjectId(decoded.userId),
       action: 'read',
-      resource_type: 'lawyer',
-      resource_id: null,
+      resource_type: 'user',
+      resource_id: new mongoose.Types.ObjectId(decoded.userId),
       description: `Lawyer marketplace accessed by ${decoded.role}`,
     }).save();
 

@@ -298,8 +298,8 @@ export async function GET(request: NextRequest) {
     await new AuditLog({
       user_id: new mongoose.Types.ObjectId(decoded.userId),
       action: 'read',
-      resource_type: 'analytics',
-      resource_id: null,
+      resource_type: 'user',
+      resource_id: new mongoose.Types.ObjectId(decoded.userId),
       description: `Officer analytics accessed: period=${period}, officer_id=${officer_id || 'all'}`,
     }).save();
 

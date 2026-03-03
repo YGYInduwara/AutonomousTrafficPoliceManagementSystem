@@ -8,8 +8,9 @@ import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
 
 // RBAC check for lawyer operations
+// Citizens ('user') can book a lawyer for their own vault from the marketplace
 function canAssignLawyer(role: string): boolean {
-  return ['judge', 'court_staff', 'admin'].includes(role);
+  return ['judge', 'court_staff', 'admin', 'user'].includes(role);
 }
 
 function hasVaultAccess(vault: any, userId: string, role: string): boolean {
@@ -139,7 +140,7 @@ export async function POST(
     const decoded = verifyToken(token);
     if (!decoded || !canAssignLawyer(decoded.role)) {
       return NextResponse.json(
-        { success: false, message: 'Only judges, court staff, and admins can assign lawyers' },
+        { success: false, message: 'Permission denied' },
         { status: 403 }
       );
     }

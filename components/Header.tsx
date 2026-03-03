@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
@@ -127,8 +127,8 @@ export default function Header() {
           <div className="flex items-center justify-between">
             {/* Logo */}
             <Link href="/" className="flex items-center gap-3 group">
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-950 to-blue-900 rounded-xl flex items-center justify-center shadow-lg">
-                <Star className="w-6 h-6 text-white fill-white" />
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
+                <img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" />
               </div>
               <span className="text-2xl font-bold text-blue-950">
                 ATPMS
