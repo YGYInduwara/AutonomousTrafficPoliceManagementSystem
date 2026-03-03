@@ -33,11 +33,40 @@ export default function LoginPage() {
         password: formData.password,
       });
 
-      const { token, user } = response.data;
+      const { token, user, mustResetPassword } = response.data;
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
 
-      router.push(`/${user.role}/dashboard`);
+      // Force password reset for auto-created accounts
+      if (mustResetPassword) {
+        router.push('/reset-password');
+        return;
+      }
+
+      // Redirect based on role
+      let redirectUrl = '/login';
+      switch (user.role) {
+        case 'police':
+          redirectUrl = '/police/dashboard';
+          break;
+        case 'admin':
+          redirectUrl = '/admin/dashboard';
+          break;
+        case 'judge':
+        case 'court_staff':
+          redirectUrl = '/court/dashboard';
+          break;
+        case 'citizen':
+        case 'user':
+          redirectUrl = '/citizen/dashboard';
+          break;
+        case 'lawyer':
+          redirectUrl = '/lawyer/marketplace';
+          break;
+        default:
+          redirectUrl = '/user/dashboard';
+      }
+      router.push(redirectUrl);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
     } finally {
@@ -95,7 +124,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           {/* Mobile Logo */}
           <div className="lg:hidden mb-8 text-center">
-            <Link href="/" className="inline-flex items-center space-x-3">
+            <Link href="/en" className="inline-flex items-center space-x-3">
               <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center">
                 <span className="text-blue-950 font-black text-xl">A</span>
               </div>
@@ -179,9 +208,9 @@ export default function LoginPage() {
                   <input type="checkbox" className="w-4 h-4 rounded border-blue-200 text-blue-950 focus:ring-blue-950" />
                   <span className="text-sm text-blue-800/60">Remember me</span>
                 </label>
-                <Link href="/forgot-password" className="text-sm font-semibold text-blue-950 hover:underline">
+                <button type="button" className="text-sm font-semibold text-blue-950 hover:underline">
                   Forgot password?
-                </Link>
+                </button>
               </div>
 
               {/* Submit Button */}

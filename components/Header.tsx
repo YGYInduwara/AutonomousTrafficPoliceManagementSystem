@@ -1,32 +1,42 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import Image from "next/image"
+import { useRouter } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
-import { useSession, signOut } from "next-auth/react"
 import {
   Menu,
   X,
   ChevronDown,
-  Heart,
+  Star,
   LogIn,
   UserPlus,
   Phone,
   Mail,
   User,
-  Settings,
   LogOut,
-  Zap,
-  Star
 } from "lucide-react"
 
 export default function Header() {
-  const { data: session, status } = useSession()
+  const router = useRouter()
+  const [user, setUser] = useState<any>(null)
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null)
   const [userDropdownOpen, setUserDropdownOpen] = useState(false)
+
+  useEffect(() => {
+    // Check localStorage for user session
+    try {
+      const userData = localStorage.getItem('user')
+      const token = localStorage.getItem('token')
+      if (userData && token) {
+        setUser(JSON.parse(userData))
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }, [])
 
   useEffect(() => {
     const handleScroll = () => {
@@ -55,6 +65,28 @@ export default function Header() {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [userDropdownOpen])
+
+  const handleLogout = () => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    setUser(null)
+    setUserDropdownOpen(false)
+    router.push('/')
+  }
+
+  const getDashboardUrl = () => {
+    if (!user) return '/login'
+    switch (user.role) {
+      case 'police': return '/police/dashboard'
+      case 'admin': return '/admin/dashboard'
+      case 'judge':
+      case 'court_staff': return '/court/dashboard'
+      case 'citizen':
+      case 'user': return '/citizen/dashboard'
+      case 'lawyer': return '/lawyer/marketplace'
+      default: return '/user/dashboard'
+    }
+  }
 
   const navigation = [
     {
@@ -86,8 +118,8 @@ export default function Header() {
     <>
       <header
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-          isScrolled 
-            ? "bg-white shadow-lg" 
+          isScrolled
+            ? "bg-white shadow-lg"
             : "bg-white shadow-md"
         }`}
       >
@@ -95,8 +127,8 @@ export default function Header() {
           <div className="flex items-center justify-between">
             {/* Logo */}
             <Link href="/" className="flex items-center gap-3 group">
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-950 to-blue-900 rounded-xl flex items-center justify-center shadow-lg">
-                <Star className="w-6 h-6 text-white fill-white" />
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
+                <img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" />
               </div>
               <span className="text-2xl font-bold text-blue-950">
                 ATPMS
@@ -155,7 +187,7 @@ export default function Header() {
 
             {/* CTA Buttons */}
             <div className="hidden lg:flex items-center gap-4">
-              {session ? (
+              {user ? (
                 <div className="relative user-dropdown">
                   <button
                     onClick={() => setUserDropdownOpen(!userDropdownOpen)}
@@ -164,7 +196,7 @@ export default function Header() {
                     <div className="w-8 h-8 bg-blue-950 rounded-full flex items-center justify-center">
                       <User className="w-4 h-4 text-white" />
                     </div>
-                    {session.user?.name || session.user?.email}
+                    {user.name || user.email}
                     <ChevronDown className={`w-4 h-4 transition-transform ${userDropdownOpen ? 'rotate-180' : ''}`} />
                   </button>
 
@@ -176,7 +208,7 @@ export default function Header() {
                       className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-blue-100 overflow-hidden z-50"
                     >
                       <Link
-                        href="/dashboard"
+                        href={getDashboardUrl()}
                         className="flex items-center gap-3 px-4 py-3 bg-blue-50 text-blue-950 transition-colors border-b border-blue-100 font-semibold"
                         onClick={() => setUserDropdownOpen(false)}
                       >
@@ -184,10 +216,7 @@ export default function Header() {
                         <span>Dashboard</span>
                       </Link>
                       <button
-                        onClick={() => {
-                          signOut({ callbackUrl: "/" })
-                          setUserDropdownOpen(false)
-                        }}
+                        onClick={handleLogout}
                         className="flex items-center gap-3 px-4 py-3 bg-red-50 text-red-600 w-full text-left transition-colors font-semibold hover:bg-red-100"
                       >
                         <LogOut className="w-4 h-4" />
@@ -198,12 +227,12 @@ export default function Header() {
                 </div>
               ) : (
                 <>
-                  {/* <Link
+                  <Link
                     href="/signin"
                     className="px-6 py-2 text-blue-950 font-semibold hover:text-blue-600 transition-colors"
                   >
                     Sign In
-                  </Link> */}
+                  </Link>
                   <Link
                     href="/signup"
                     className="px-6 py-3 bg-gradient-to-r from-blue-950 to-blue-900 text-white font-semibold rounded-lg hover:shadow-lg transition-all transform hover:scale-105"
@@ -303,10 +332,10 @@ export default function Header() {
                 </div>
 
                 <div className="mt-8 space-y-3 border-t border-blue-100 pt-6">
-                  {session ? (
+                  {user ? (
                     <>
                       <Link
-                        href="/dashboard"
+                        href={getDashboardUrl()}
                         onClick={() => setIsMobileMenuOpen(false)}
                         className="flex items-center justify-center gap-2 px-6 py-3 bg-blue-50 text-blue-950 rounded-lg font-semibold transition-colors w-full"
                       >
@@ -315,7 +344,7 @@ export default function Header() {
                       </Link>
                       <button
                         onClick={() => {
-                          signOut({ callbackUrl: "/" })
+                          handleLogout()
                           setIsMobileMenuOpen(false)
                         }}
                         className="flex items-center justify-center gap-2 px-6 py-3 bg-red-50 text-red-600 rounded-lg font-semibold transition-colors w-full"
@@ -327,7 +356,7 @@ export default function Header() {
                   ) : (
                     <>
                       <Link
-                        href="/signin"
+                        href="/login"
                         onClick={() => setIsMobileMenuOpen(false)}
                         className="flex items-center justify-center gap-2 px-6 py-3 border-2 border-blue-950 text-blue-950 rounded-lg hover:bg-blue-50 font-semibold transition-colors w-full"
                       >

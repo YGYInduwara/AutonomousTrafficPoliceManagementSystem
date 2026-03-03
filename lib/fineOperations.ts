@@ -28,7 +28,7 @@ export async function getFineById(id: string): Promise<IFine | null> {
   try {
     await connectDB();
     const fine = await Fine.findById(id).populate('violation_id').populate('officer_id').lean();
-    return fine;
+    return fine as IFine | null;
   } catch (error) {
     console.error('Error fetching fine:', error);
     throw error;
@@ -92,7 +92,7 @@ export async function getAllFines(filters?: {
 
     const total = await Fine.countDocuments(query);
 
-    return { fines, total };
+    return { fines: fines as any as IFine[], total };
   } catch (error) {
     console.error('Error fetching fines:', error);
     throw error;
@@ -110,7 +110,7 @@ export async function getFinesByVehicle(vehicle_number: string): Promise<IFine[]
       .populate('officer_id')
       .sort({ recorded_at: -1 })
       .lean();
-    return fines;
+    return fines as any as IFine[];
   } catch (error) {
     console.error('Error fetching fines by vehicle:', error);
     throw error;
@@ -128,7 +128,7 @@ export async function getFinesByNIC(nic: string): Promise<IFine[]> {
       .populate('officer_id')
       .sort({ recorded_at: -1 })
       .lean();
-    return fines;
+    return fines as any as IFine[];
   } catch (error) {
     console.error('Error fetching fines by NIC:', error);
     throw error;
@@ -146,7 +146,7 @@ export async function getFinesByOfficer(officer_id: string): Promise<IFine[]> {
       .populate('officer_id')
       .sort({ recorded_at: -1 })
       .lean();
-    return fines;
+    return fines as any as IFine[];
   } catch (error) {
     console.error('Error fetching fines by officer:', error);
     throw error;
@@ -280,7 +280,7 @@ export async function getRecentFines(limit: number = 10): Promise<IFine[]> {
       .sort({ recorded_at: -1 })
       .limit(limit)
       .lean();
-    return fines;
+    return fines as any as IFine[];
   } catch (error) {
     console.error('Error fetching recent fines:', error);
     throw error;
@@ -298,7 +298,7 @@ export async function getFinesByStatus(status: 'issued' | 'pending' | 'paid' | '
       .populate('officer_id')
       .sort({ recorded_at: -1 })
       .lean();
-    return fines;
+    return fines as any as IFine[];
   } catch (error) {
     console.error('Error fetching fines by status:', error);
     throw error;

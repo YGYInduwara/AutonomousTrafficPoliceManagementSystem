@@ -1,27 +1,21 @@
-// // ...existing code...
-// import { NextRequest, NextResponse } from "next/server";
-// // changed code
-// import pool from "@/lib/db";
-// // ...existing code...
-// export async function GET() {
-//   let conn;
-//   try {
-//     conn = await pool.getConnection();
-//     const [violations]: any = await conn.query(
-//       "SELECT id, code, description, base_fine, category FROM violations ORDER BY category"
-//     )
+import { NextRequest, NextResponse } from "next/server";
+import connectDB from "@/lib/db";
+import Violation from "@/models/Violation";
 
-//     return NextResponse.json(
-//       {
-//         success: true,
-//         violations,
-//       },
-//       { status: 200 }
-//     );
-//   } catch (error) {
-//     console.error(error);
-//     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-//   } finally {
-//     if (conn) conn.release();
-//   }
-// };
+export async function GET() {
+  try {
+    await connectDB();
+    const violations = await Violation.find().sort({ violation_code: 1 });
+
+    return NextResponse.json(
+      {
+        success: true,
+        violations,
+      },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error(error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}

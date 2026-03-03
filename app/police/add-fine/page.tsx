@@ -1,13 +1,11 @@
-'use client';
+﻿'use client';
 
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { generateConciseSMSSummary, FineSummaryData } from '@/lib/fineSummary';
 import { useRouter } from 'next/navigation';
-import LicenseScanner, { ScanResult } from '@/components/LicenseScanner';
-import { VehiclePlateScanner } from '@/components/LicenseScanner';
-import { VehiclePlateScanResult } from '@/utils/ocrScanner';
+//import Tesseract from 'tesseract.js';
 
 const LocationMap = dynamic(() => import('@/components/LocationMap'), { ssr: false });
 
@@ -34,8 +32,10 @@ export default function AddFine() {
     const [showSuccess, setShowSuccess] = useState(false);
     const [warningTriggered, setWarningTriggered] = useState(false);
     const [incidentCount, setIncidentCount] = useState(0);
+    const [vaultInfo, setVaultInfo] = useState<{ vault_id: string; citizen_access_link: string; citizen_linked: boolean } | null>(null);
     const [user, setUser] = useState<any>(null);
     const [pageLoading, setPageLoading] = useState(true);
+    //const [isScanning, setIsScanning] = useState(false);
 
 
     const menuItems = [
@@ -113,23 +113,6 @@ export default function AddFine() {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         router.push('/login');
-    };
-
-    const handleScanComplete = (data: ScanResult) => {
-        setFormData(prev => ({
-            ...prev,
-            nicNumber: data.nicNumber || prev.nicNumber,
-            licenseNumber: data.licenseNumber || prev.licenseNumber,
-            driverName: data.driverName || prev.driverName,
-            driverAddress: data.driverAddress || prev.driverAddress,
-        }));
-    };
-
-    const handleVehicleScanComplete = (data: VehiclePlateScanResult) => {
-        setFormData(prev => ({
-            ...prev,
-            vehicleNumber: data.vehicleNumber || prev.vehicleNumber,
-        }));
     };
 
     const calculateTotal = () => {
@@ -223,7 +206,7 @@ export default function AddFine() {
                 setWarningTriggered(true);
                 setIncidentCount(result.warning.incidentCount);
             }
-
+            
             // Send SMS summary to the driver
             await sendFineSummaryViaSMS();
 
@@ -302,9 +285,7 @@ export default function AddFine() {
                     {/* Logo */}
                     <div className="p-6 border-b border-white/10">
                         <Link href="/" className="flex items-center space-x-3 group">
-                            <div className="w-10 h-10 bg-gradient-to-br from-white to-blue-100 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <span className="text-blue-950 font-black text-lg">A</span>
-                            </div>
+                            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden group-hover:scale-110 transition-transform"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
                             <div>
                                 <span className="text-white font-bold text-xl block">ATPMS</span>
                                 <span className="text-blue-200/60 text-xs">Police Portal</span>
@@ -404,6 +385,50 @@ export default function AddFine() {
                             </div>
                         </div>
 
+                        {vaultInfo && (
+                            <div className="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-6 mb-6 text-left">
+                                <div className="flex items-start space-x-3">
+                                    <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center flex-shrink-0">
+                                        <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                        </svg>
+                                    </div>
+                                    <div className="flex-1">
+                                        <h3 className="font-bold text-indigo-900 mb-2">Evidence Vault Created</h3>
+                                        <div className="space-y-2 text-sm">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-indigo-800/70">Vault ID</span>
+                                                <span className="font-mono font-bold text-indigo-900 bg-indigo-100 px-2 py-0.5 rounded">{vaultInfo.vault_id}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-indigo-800/70">Citizen Access</span>
+                                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${vaultInfo.citizen_linked ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                    {vaultInfo.citizen_linked ? 'Linked' : 'Not Registered'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="mt-3 p-3 bg-white rounded-lg border border-indigo-200">
+                                            <p className="text-xs text-indigo-800/60 mb-1">Citizen Access Link</p>
+                                            <div className="flex items-center space-x-2">
+                                                <code className="text-xs text-indigo-900 font-mono flex-1 break-all">{typeof window !== 'undefined' ? window.location.origin : ''}{vaultInfo.citizen_access_link}</code>
+                                                <button
+                                                    onClick={() => {
+                                                        navigator.clipboard.writeText(`${window.location.origin}${vaultInfo.citizen_access_link}`);
+                                                    }}
+                                                    className="p-1.5 bg-indigo-100 rounded-md hover:bg-indigo-200 transition-colors flex-shrink-0"
+                                                    title="Copy link"
+                                                >
+                                                    <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {warningTriggered && (
                             <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-6 mb-6">
                                 <div className="flex items-start space-x-3">
@@ -438,6 +463,7 @@ export default function AddFine() {
                                     setShowSuccess(false);
                                     setWarningTriggered(false);
                                     setIncidentCount(0);
+                                    setVaultInfo(null);
                                     setStep(1);
                                     setFormData({
                                         nicNumber: '',
@@ -549,8 +575,6 @@ export default function AddFine() {
                                             </div>
                                         </div>
 
-                                        <LicenseScanner onScanComplete={handleScanComplete} />
-
                                         <div className="grid sm:grid-cols-2 gap-4">
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">NIC Number *</label>
@@ -584,7 +608,6 @@ export default function AddFine() {
                                                     placeholder="CAB-1234"
                                                     className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all uppercase"
                                                 />
-                                                <VehiclePlateScanner onScanComplete={handleVehicleScanComplete} />
                                             </div>
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">Vehicle Type *</label>
@@ -798,12 +821,13 @@ export default function AddFine() {
 
                                         {/* React Leaflet Map Component */}
                                         {typeof window !== 'undefined' && (
-                                            <LocationMap
-                                                latitude={formData.latitude}
-                                                longitude={formData.longitude}
-                                                location={formData.location}
-                                            />
+                                           <LocationMap
+                                               latitude={formData.latitude}
+                                               longitude={formData.longitude}
+                                               location={formData.location}
+                                           />
                                         )}
+
 
                                         <div>
                                             <label className="block text-sm font-semibold text-blue-950 mb-2">Additional Notes</label>

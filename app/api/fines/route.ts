@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Fine from '@/models/Fine';
-import { verifyToken } from '@/lib/auth';
+import Violation from '@/models/Violation';
+import User from '@/models/User';
+import { verifyToken, hashPassword } from '@/lib/auth';
+
+// Ensure Violation model is registered for populate (prevent tree-shaking)
+void Violation;
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,6 +30,7 @@ export async function POST(req: NextRequest) {
 
     const {
       nic,
+      driver_name,
       phone,
       vehicle_number,
       violation_id,
@@ -57,11 +63,44 @@ export async function POST(req: NextRequest) {
 
     await fine.save();
 
+    // Auto-create citizen profile if no account exists for this NIC
+    const nicUpper = nic.trim().toUpperCase();
+    let citizenAutoCreated = false;
+    let citizenEmail = '';
+    const existingCitizen = await User.findOne({ nic: nicUpper });
+    if (!existingCitizen) {
+      const defaultPassword = `ATPMS@${nicUpper}`;
+      const hashedPwd = await hashPassword(defaultPassword);
+      const autoEmail = `${nicUpper.toLowerCase().replace(/[^a-z0-9]/g, '')}@citizen.atpms.lk`;
+      const citizen = new User({
+        name: driver_name || 'Citizen',
+        email: autoEmail,
+        password: hashedPwd,
+        phone: phone || undefined,
+        nic: nicUpper,
+        role: 'user',
+        isVerified: true,
+        mustResetPassword: true,
+        isAutoCreated: true,
+      });
+      await citizen.save();
+      citizenAutoCreated = true;
+      citizenEmail = autoEmail;
+    }
+
     return NextResponse.json(
       {
         success: true,
         fine_id: fine._id,
         message: 'Fine recorded successfully',
+        citizen_auto_created: citizenAutoCreated,
+        ...(citizenAutoCreated && {
+          citizen_credentials: {
+            email: citizenEmail,
+            default_password: `ATPMS@${nicUpper}`,
+            note: 'Citizen must reset password on first login',
+          },
+        }),
       },
       { status: 201 }
     );

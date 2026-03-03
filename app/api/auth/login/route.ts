@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    const user = await User.findOne({ email: email.toLowerCase() }).select('+password +mustResetPassword');
 
     if (!user) {
       return NextResponse.json(
@@ -39,11 +39,13 @@ export async function POST(req: NextRequest) {
       {
         success: true,
         token,
+        mustResetPassword: !!user.mustResetPassword,
         user: {
           id: user._id,
           name: user.name,
           email: user.email,
           role: user.role,
+          mustResetPassword: !!user.mustResetPassword,
         },
       },
       { status: 200 }

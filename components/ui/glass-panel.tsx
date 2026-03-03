@@ -1,6 +1,6 @@
 import React from "react"
 import { motion, HTMLMotionProps } from "framer-motion"
-import { cn } from "@/lib/db"
+import { cn } from "@/lib/utils"
 
 interface GlassPanelProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode

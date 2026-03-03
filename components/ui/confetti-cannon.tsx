@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/db";
+import { cn } from "@/lib/utils";
 import { PartyPopper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 

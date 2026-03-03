@@ -1,18 +1,29 @@
-import mongoose from 'mongoose';
+import mongoose, { Schema, Document } from 'mongoose';
 
-export interface IUser extends mongoose.Document {
+export interface IUser extends Document {
   name: string;
   email: string;
   password: string;
   phone?: string;
   nic?: string;
-  role: 'user' | 'police' | 'admin';
-  police_station?: string;
+  gender?: 'male' | 'female' | 'other';
+  role: 'user' | 'police' | 'admin' | 'court_staff' | 'judge' | 'lawyer';
+  officerId?: string;
+  department?: string;
+  courtId?: string;
+  barCouncilId?: string;
+  specialization?: string;
+  rating?: number;
+  hourlyRate?: number;
+  isVerified: boolean;
+  mustResetPassword?: boolean;
+  isAutoCreated?: boolean;
+  language_preference?: 'en' | 'si' | 'ta';
   createdAt: Date;
   updatedAt: Date;
 }
 
-const UserSchema = new mongoose.Schema(
+const UserSchema = new Schema<IUser>(
   {
     name: {
       type: String,
@@ -40,15 +51,64 @@ const UserSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    gender: {
+      type: String,
+      enum: ['male', 'female', 'other'],
+      default: undefined,
+    },
     role: {
       type: String,
-      enum: ['user', 'police', 'admin'],
+      enum: ['user', 'police', 'admin', 'court_staff', 'judge', 'lawyer'],
       default: 'user',
       required: true,
     },
-    police_station: {
+    officerId: {
       type: String,
-      trim: true,
+      default: undefined,
+      index: true,
+    },
+    department: {
+      type: String,
+      default: undefined,
+    },
+    courtId: {
+      type: String,
+      default: undefined,
+    },
+    barCouncilId: {
+      type: String,
+      default: undefined,
+    },
+    specialization: {
+      type: String,
+      default: undefined,
+    },
+    rating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+    hourlyRate: {
+      type: Number,
+      default: undefined,
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
+    mustResetPassword: {
+      type: Boolean,
+      default: false,
+    },
+    isAutoCreated: {
+      type: Boolean,
+      default: false,
+    },
+    language_preference: {
+      type: String,
+      enum: ['en', 'si', 'ta'],
+      default: 'en',
     },
   },
   {
@@ -56,4 +116,4 @@ const UserSchema = new mongoose.Schema(
   }
 );
 
-export default mongoose.models.User || mongoose.model('User', UserSchema);
+export default mongoose.models.User || mongoose.model<IUser>('User', UserSchema);
