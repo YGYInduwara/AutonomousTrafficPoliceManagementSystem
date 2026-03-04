@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -26,11 +26,11 @@ const statusColors: Record<string, string> = {
 };
 
 const statusIcons: Record<string, string> = {
-  issued: '📋',
-  pending: '⏳',
-  paid: '✓',
-  appealed: '🔄',
-  cancelled: '✕',
+  issued: 'ðŸ“‹',
+  pending: 'â³',
+  paid: 'âœ“',
+  appealed: 'ðŸ”„',
+  cancelled: 'âœ•',
 };
 
 export default function CalculatorPage() {
@@ -140,9 +140,7 @@ export default function CalculatorPage() {
           {/* Logo */}
           <div className="p-6 border-b border-white/10">
             <Link href="/" className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-                <span className="text-blue-950 font-black text-lg">A</span>
-              </div>
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
               <div>
                 <span className="text-white font-bold text-xl block">ATPMS</span>
                 <span className="text-blue-200/60 text-xs">Police Portal</span>

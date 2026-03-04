@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)",
+      "Bash(npx next build:*)",
+      "Bash(netstat:*)",
+      "Bash(taskkill:*)",
+      "Bash(node scripts/seed-all.js:*)",
+      "Bash(curl:*)",
+      "Bash(python3:*)",
+      "Bash(node:*)",
+      "Bash(git add models/User.ts)",
+      "Bash(npm install)",
+      "Bash(git add app/layout.tsx)"
+    ]
+  }
+}

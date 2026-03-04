@@ -55,7 +55,8 @@ export async function getWeekStats(officerId?: string) {
     const now = new Date();
     const dayOfWeek = now.getDay();
     const diff = now.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
-    const startOfWeek = new Date(now.setDate(diff));
+    const startOfWeek = new Date(now);
+    startOfWeek.setDate(diff);
     startOfWeek.setHours(0, 0, 0, 0);
 
     // Get end of week (Sunday)

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
@@ -70,9 +70,7 @@ export default function UserDashboard() {
           {/* Logo */}
           <div className="p-6 border-b border-white/10">
             <Link href="/" className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-                <span className="text-blue-950 font-black text-lg">A</span>
-              </div>
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
               <span className="text-white font-bold text-xl">ATPMS</span>
             </Link>
           </div>
@@ -170,7 +168,7 @@ export default function UserDashboard() {
           {/* Welcome Section */}
           <div className="mb-8">
             <h1 className="text-3xl sm:text-4xl font-black text-blue-950">
-              Wlcome, {user?.name}! 👋
+              Wlcome, {user?.name}! ðŸ‘‹
             </h1>
             <p className="text-blue-800/60 mt-2">Here's what's happening with your account today.</p>
           </div>
@@ -225,7 +223,7 @@ export default function UserDashboard() {
                       </div>
                       <div>
                         <div className="font-semibold text-blue-950">{fine.type}</div>
-                        <div className="text-sm text-blue-800/60">{fine.id} • {fine.date}</div>
+                        <div className="text-sm text-blue-800/60">{fine.id} â€¢ {fine.date}</div>
                       </div>
                     </div>
                     <div className="text-right">

@@ -1,13 +1,10 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from 'next-intl/plugin';
+
+const withNextIntl = createNextIntlPlugin('./i18n.ts');
 
 const nextConfig: NextConfig = {
   webpack: (config, { isServer }) => {
-    // Fix for Leaflet CSS and images
-    config.module.rules.push({
-      test: /\.css$/,
-      use: ['style-loader', 'css-loader'],
-    });
-
     // Suppress specific Leaflet warnings
     if (!isServer) {
       config.resolve.fallback = {
@@ -23,4 +20,4 @@ const nextConfig: NextConfig = {
   reactStrictMode: false, // Disable strict mode to prevent double renders
 };
 
-export default nextConfig;
+export default withNextIntl(nextConfig);

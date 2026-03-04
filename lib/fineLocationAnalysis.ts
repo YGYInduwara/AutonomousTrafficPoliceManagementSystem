@@ -76,9 +76,9 @@ export function aggregateFinesByLocation(
     } else {
       locationMap.set(key, {
         id: `LOC_${key.replace(/[.,]/g, '_')}`,
-        address: fine.location_address,
-        latitude: parseFloat(fine.latitude),
-        longitude: parseFloat(fine.longitude),
+         address: fine.location_address || 'Unknown Location',
+         latitude: fine.latitude ? parseFloat(fine.latitude) : 0,
+         longitude: fine.longitude ? parseFloat(fine.longitude) : 0,
         fineCount: 1,
         totalFineAmount: fine.fine_amount,
         recentFines: [

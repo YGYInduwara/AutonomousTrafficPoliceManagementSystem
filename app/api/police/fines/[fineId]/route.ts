@@ -5,9 +5,11 @@ import { verifyToken } from '@/lib/auth';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { fineId: string } }
+  { params }: { params: Promise<{ fineId: string }> }
 ) {
-  try {
+  const { fineId } = await params
+
+    try {
     await connectDB();
 
     const token = request.headers.get('authorization')?.replace('Bearer ', '');
@@ -26,7 +28,6 @@ export async function GET(
       );
     }
 
-    const { fineId } = params;
 
     if (!fineId) {
       return NextResponse.json(
@@ -63,9 +64,11 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { fineId: string } }
+  { params }: { params: Promise<{ fineId: string }> }
 ) {
-  try {
+  const { fineId } = await params
+
+    try {
     await connectDB();
 
     const token = request.headers.get('authorization')?.replace('Bearer ', '');
@@ -84,7 +87,6 @@ export async function PUT(
       );
     }
 
-    const { fineId } = params;
     const body = await request.json();
 
     if (!fineId) {
@@ -134,9 +136,11 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { fineId: string } }
+  { params }: { params: Promise<{ fineId: string }> }
 ) {
-  try {
+  const { fineId } = await params
+
+    try {
     await connectDB();
 
     const token = request.headers.get('authorization')?.replace('Bearer ', '');
@@ -154,8 +158,6 @@ export async function DELETE(
         { status: 403 }
       );
     }
-
-    const { fineId } = params;
 
     if (!fineId) {
       return NextResponse.json(

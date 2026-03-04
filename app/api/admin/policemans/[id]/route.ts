@@ -4,8 +4,12 @@ import User from '@/models/User';
 import { verifyToken, hashPassword } from '@/lib/auth';
 
 // GET single policeman
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(
+  req: NextRequest, 
+  { params }: { params: Promise<{ id: string }> }
+) {
   try {
+    const { id } = await params
     const token = req.headers.get('authorization')?.replace('Bearer ', '');
 
     if (!token) {
@@ -19,7 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     await connectDB();
     const policeman = await User.findOne({
-      _id: params.id,
+      _id: id,
       role: 'police',
     }, '-password');
 
@@ -42,9 +46,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-// UPDATE policeman
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+// PUT update policeman
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
   try {
+    const { id } = await params
     const token = req.headers.get('authorization')?.replace('Bearer ', '');
 
     if (!token) {
@@ -56,58 +64,28 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { name, email, phone, password } = await req.json();
+    await connectDB();
+    const data = await req.json();
 
-    if (!name || !email) {
-      return NextResponse.json(
-        { error: 'Name and email are required' },
-        { status: 400 }
-      );
+    // Hash password if provided
+    if (data.password) {
+      data.password = await hashPassword(data.password);
     }
 
-    await connectDB();
+    const policeman = await User.findByIdAndUpdate(id, data, {
+      new: true,
+    }).select('-password');
 
-    // Check email uniqueness (if changing email)
-    const existingPoliceman = await User.findById(params.id);
-    if (!existingPoliceman) {
+    if (!policeman) {
       return NextResponse.json(
         { error: 'Policeman not found' },
         { status: 404 }
       );
     }
 
-    if (email.toLowerCase() !== existingPoliceman.email) {
-      const emailExists = await User.findOne({ email: email.toLowerCase() });
-      if (emailExists) {
-        return NextResponse.json(
-          { error: 'Email already in use' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Update fields
-    existingPoliceman.name = name;
-    existingPoliceman.email = email.toLowerCase();
-    if (phone) existingPoliceman.phone = phone;
-
-    // Update password if provided
-    if (password) {
-      existingPoliceman.password = await hashPassword(password);
-    }
-
-    await existingPoliceman.save();
-
     return NextResponse.json({
       success: true,
-      message: 'Policeman updated successfully',
-      policeman: {
-        id: existingPoliceman._id,
-        name: existingPoliceman.name,
-        email: existingPoliceman.email,
-        phone: existingPoliceman.phone,
-        role: existingPoliceman.role,
-      },
+      policeman,
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -118,8 +96,12 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 }
 
 // DELETE policeman
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
   try {
+    const { id } = await params
     const token = req.headers.get('authorization')?.replace('Bearer ', '');
 
     if (!token) {
@@ -132,20 +114,14 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     }
 
     await connectDB();
+    const result = await User.findByIdAndDelete(id);
 
-    const policeman = await User.findOne({
-      _id: params.id,
-      role: 'police',
-    });
-
-    if (!policeman) {
+    if (!result) {
       return NextResponse.json(
         { error: 'Policeman not found' },
         { status: 404 }
       );
     }
-
-    await User.deleteOne({ _id: params.id });
 
     return NextResponse.json({
       success: true,

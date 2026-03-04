@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Fine from '@/models/Fine';
+import Vault from '@/models/Vault';
+import AuditLog from '@/models/AuditLog';
+import User from '@/models/User';
 import { verifyToken } from '@/lib/auth';
 import { isValidViolationCode, getViolationName, getViolationAmount } from '@/lib/violationMapping';
 import { checkAndSendIncidentWarning } from '@/lib/incidentWarningService';
 import mongoose from 'mongoose';
+import { v4 as uuidv4 } from 'uuid';
 
 export async function GET(request: NextRequest) {
   try {
@@ -152,6 +156,61 @@ export async function POST(request: NextRequest) {
 
     await fine.save();
 
+    // Auto-create evidence vault for this fine
+    let vaultData = null;
+    try {
+      // Generate unique vault ID: VLT-YYYYMMDD-XXXXX
+      const now = new Date();
+      const dateStr =
+        now.getFullYear().toString() +
+        (now.getMonth() + 1).toString().padStart(2, '0') +
+        now.getDate().toString().padStart(2, '0');
+      const shortUuid = uuidv4().replace(/-/g, '').substring(0, 5).toUpperCase();
+      const vaultId = `VLT-${dateStr}-${shortUuid}`;
+
+      // Look up citizen by NIC to link their account
+      const citizen = await User.findOne({ nic });
+
+      const allowedUsers: mongoose.Types.ObjectId[] = [officerId];
+      if (citizen) {
+        allowedUsers.push(citizen._id as mongoose.Types.ObjectId);
+      }
+
+      const vault = new Vault({
+        vault_id: vaultId,
+        fine_id: fine._id,
+        citizen_id: citizen ? citizen._id : officerId, // fallback to officer if citizen not registered
+        officer_id: officerId,
+        title: `Traffic Violation - ${violationName} - ${vehicle_number}`,
+        description: `Evidence vault for fine issued to ${driver_name} (${nic}) for ${violationName}`,
+        access_level: 'restricted',
+        allowed_users: allowedUsers,
+        tags: [violationName, vehicle_number, nic],
+      });
+
+      await vault.save();
+
+      // Create audit log for vault creation
+      await new AuditLog({
+        user_id: officerId,
+        action: 'create',
+        resource_type: 'vault',
+        resource_id: vault._id,
+        description: `Vault ${vaultId} auto-created for fine ${fine._id}`,
+      }).save();
+
+      vaultData = {
+        vault_id: vaultId,
+        _id: vault._id,
+        status: vault.status,
+        citizen_linked: !!citizen,
+        citizen_access_link: `/citizen/vault/${vaultId}`,
+      };
+    } catch (vaultError) {
+      console.error('Auto-create vault error:', vaultError);
+      // Don't fail the fine creation if vault creation fails
+    }
+
     // Check for incident warning (3 incidents in same month)
     const warningResult = await checkAndSendIncidentWarning(
       nic,
@@ -167,6 +226,7 @@ export async function POST(request: NextRequest) {
         fine_id: fine._id,
         message: 'Fine recorded successfully',
         fine: fine,
+        vault: vaultData,
         warning: warningResult.warned
           ? {
               triggered: true,
