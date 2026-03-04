@@ -93,6 +93,7 @@ export default function AdminLocationsPage() {
         const data = await response.json();
         setViolations(data.fines || []);
       } else {
+        // eslint-disable-next-line no-console
         console.error('Failed to fetch violations');
       }
     } catch (error) {
