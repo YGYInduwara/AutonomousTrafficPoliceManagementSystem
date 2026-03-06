@@ -29,14 +29,16 @@ export async function GET(request: NextRequest) {
 
         // Fetch all non-deleted fines with officer information
         // Use $ne to also include fines where is_deleted is not set (for backward compatibility)
-        const fines = await Fine.find({ 
+        const fines = await Fine.find({
             $or: [
                 { is_deleted: false },
                 { is_deleted: { $exists: false } }
-            ]
+            ],
+            latitude: { $exists: true, $ne: null },
+            longitude: { $exists: true, $ne: null },
         })
             .populate('officer_id', 'name police_station')
-            .sort({ recorded_at: -1 })
+            .sort({ createdAt: -1 })
             .lean();
 
         // Map officer data

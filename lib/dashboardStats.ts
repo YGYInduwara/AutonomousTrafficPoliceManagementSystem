@@ -6,6 +6,12 @@ import mongoose from 'mongoose';
 // Ensure User model is registered before using populate()
 User;
 
+// ── Sri Lankan Bounding Box filter (applied to ALL fine queries) ──
+const GEO_FILTER = {
+  latitude: { $gte: 5.0, $lte: 10.0 },
+  longitude: { $gte: 79.0, $lte: 82.0 },
+};
+
 /**
  * Get accurate dashboard statistics for the current day
  */
@@ -20,6 +26,7 @@ export async function getTodayStats(officerId?: string) {
     endOfDay.setHours(23, 59, 59, 999);
 
     const query: any = {
+      ...GEO_FILTER,
       recorded_at: {
         $gte: startOfDay,
         $lte: endOfDay,
@@ -65,6 +72,7 @@ export async function getWeekStats(officerId?: string) {
     endOfWeek.setHours(23, 59, 59, 999);
 
     const query: any = {
+      ...GEO_FILTER,
       recorded_at: {
         $gte: startOfWeek,
         $lte: endOfWeek,
@@ -96,7 +104,7 @@ export async function getTotalAmount(officerId?: string) {
   try {
     await connectDB();
 
-    const query: any = {};
+    const query: any = { ...GEO_FILTER };
 
     if (officerId) {
       query.officer_id = officerId;
@@ -123,6 +131,7 @@ export async function getPendingReviewCount(officerId?: string) {
     await connectDB();
 
     const query: any = {
+      ...GEO_FILTER,
       $or: [{ status: 'issued' }, { status: 'pending' }],
     };
 
@@ -176,7 +185,7 @@ export async function getRecentFinesForDashboard(limit: number = 5, officerId?: 
   try {
     await connectDB();
 
-    const query: any = {};
+    const query: any = { ...GEO_FILTER };
 
     if (officerId) {
       query.officer_id = officerId;

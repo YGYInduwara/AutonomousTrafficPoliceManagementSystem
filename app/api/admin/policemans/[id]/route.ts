@@ -5,7 +5,7 @@ import { verifyToken, hashPassword } from '@/lib/auth';
 
 // GET single policeman
 export async function GET(
-  req: NextRequest, 
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -67,9 +67,11 @@ export async function PUT(
     await connectDB();
     const data = await req.json();
 
-    // Hash password if provided
-    if (data.password) {
+    // Hash password if provided, otherwise remove it from the update
+    if (data.password && data.password.trim().length > 0) {
       data.password = await hashPassword(data.password);
+    } else {
+      delete data.password;
     }
 
     const policeman = await User.findByIdAndUpdate(id, data, {

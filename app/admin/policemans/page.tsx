@@ -240,10 +240,10 @@ export default function AdminPolicemans() {
 
   if (loading) {
     return (
-      <>
+      <div className="flex h-screen bg-gray-50">
         {/* Sidebar */}
         <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative lg:w-64`}>
+          } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative`}>
           <div className="p-6 border-b border-blue-800">
             <h1 className="text-2xl font-bold">Admin Panel</h1>
             <p className="text-blue-200 text-sm">Traffic Management System</p>
@@ -266,21 +266,50 @@ export default function AdminPolicemans() {
             ))}
           </nav>
         </aside>
-        <main className="min-h-screen bg-gray-100 py-16">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-center h-96">
-            <div className="text-center">
-              <div className="w-16 h-16 border-4 border-blue-950 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-              <p className="text-blue-950 font-semibold">Loading policemans...</p>
-            </div>
+        <main className="flex-1 overflow-auto flex items-center justify-center">
+          <div className="text-center">
+            <div className="w-16 h-16 border-4 border-blue-950 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+            <p className="text-blue-950 font-semibold">Loading policemans...</p>
           </div>
         </main>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
-      <main className="min-h-screen bg-gray-100 py-16">
+    <div className="flex h-screen bg-gray-50">
+      {/* Sidebar */}
+      <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative`}>
+        <div className="p-6 border-b border-blue-800">
+          <h1 className="text-2xl font-bold">Admin Panel</h1>
+          <p className="text-blue-200 text-sm">Traffic Management System</p>
+        </div>
+        <nav className="p-6 space-y-2">
+          {menuItems.map((item, index) => (
+            <Link
+              key={index}
+              href={item.href}
+              className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition ${item.active
+                ? 'bg-blue-800 text-white'
+                : 'text-blue-100 hover:bg-blue-800'
+                }`}
+            >
+              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                <path d={item.icon} />
+              </svg>
+              <span className="font-medium">{item.name}</span>
+            </Link>
+          ))}
+        </nav>
+      </aside>
+
+      {/* Mobile overlay */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={() => setSidebarOpen(false)} />
+      )}
+
+      <main className="flex-1 overflow-auto bg-gray-100 py-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Header Section */}
           <div className="mb-8">
@@ -757,6 +786,6 @@ export default function AdminPolicemans() {
         </div>
       )}
 
-    </>
+    </div>
   );
 }

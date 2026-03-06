@@ -20,6 +20,12 @@ export default function AdminDashboard() {
     paidFines: 0,
     pendingFines: 0,
   });
+  const [dashboardStats, setDashboardStats] = useState<{
+    totalPoliceOfficers: number;
+    totalFines: number;
+    activeDuties: number;
+  } | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
 
   const menuItems = [
     { name: 'Dashboard', href: '/admin/dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', active: true },
@@ -49,6 +55,7 @@ export default function AdminDashboard() {
         }
         setUser(parsedUser);
         fetchFines(token);
+        fetchDashboardStats();
       } catch (error) {
         router.push('/login');
       }
@@ -91,6 +98,20 @@ export default function AdminDashboard() {
     }
   };
 
+  const fetchDashboardStats = async () => {
+    try {
+      const res = await fetch('/api/admin/dashboard-stats');
+      const data = await res.json();
+      if (data.success) {
+        setDashboardStats(data);
+      }
+    } catch (err) {
+      console.error('Dashboard stats error:', err);
+    } finally {
+      setStatsLoading(false);
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -111,9 +132,8 @@ export default function AdminDashboard() {
   return (
     <div className="flex h-screen bg-gray-50">
       {/* Sidebar */}
-      <aside className={`${
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative lg:w-64`}>
+      <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative lg:w-64`}>
         <div className="p-6 border-b border-blue-800">
           <h1 className="text-2xl font-bold">Admin Panel</h1>
           <p className="text-blue-200 text-sm">Traffic Management System</p>
@@ -123,11 +143,10 @@ export default function AdminDashboard() {
             <Link
               key={index}
               href={item.href}
-              className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition ${
-                item.active
+              className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition ${item.active
                   ? 'bg-blue-800 text-white'
                   : 'text-blue-100 hover:bg-blue-800'
-              }`}
+                }`}
             >
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d={item.icon} />
@@ -176,11 +195,27 @@ export default function AdminDashboard() {
           </div>
 
           {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            <div className="bg-white rounded-lg shadow-lg p-6">
+              <p className="text-gray-600 text-sm font-semibold mb-2">Police Officers</p>
+              <p className="text-4xl font-bold text-blue-900">
+                {statsLoading ? '...' : dashboardStats?.totalPoliceOfficers ?? 0}
+              </p>
+              <p className="text-gray-500 text-xs mt-2">Registered officers</p>
+            </div>
+
             <div className="bg-white rounded-lg shadow-lg p-6">
               <p className="text-gray-600 text-sm font-semibold mb-2">Total Fines</p>
               <p className="text-4xl font-bold text-blue-900">{stats.totalFines}</p>
               <p className="text-gray-500 text-xs mt-2">All violations</p>
+            </div>
+
+            <div className="bg-white rounded-lg shadow-lg p-6">
+              <p className="text-gray-600 text-sm font-semibold mb-2">Active Duties</p>
+              <p className="text-4xl font-bold text-indigo-600">
+                {statsLoading ? '...' : dashboardStats?.activeDuties ?? 0}
+              </p>
+              <p className="text-gray-500 text-xs mt-2">Patrol zones assigned</p>
             </div>
 
             <div className="bg-white rounded-lg shadow-lg p-6">
@@ -288,13 +323,12 @@ export default function AdminDashboard() {
                           LKR {parseFloat(fine.fine_amount).toFixed(0)}
                         </p>
                         <span
-                          className={`inline-block px-2 py-1 rounded text-xs font-semibold mt-1 ${
-                            fine.status === 'paid'
+                          className={`inline-block px-2 py-1 rounded text-xs font-semibold mt-1 ${fine.status === 'paid'
                               ? 'bg-green-100 text-green-800'
                               : fine.status === 'issued'
-                              ? 'bg-blue-100 text-blue-800'
-                              : 'bg-yellow-100 text-yellow-800'
-                          }`}
+                                ? 'bg-blue-100 text-blue-800'
+                                : 'bg-yellow-100 text-yellow-800'
+                            }`}
                         >
                           {fine.status}
                         </span>

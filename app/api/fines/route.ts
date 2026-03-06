@@ -48,6 +48,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // ── Strict Geospatial Validation (Sri Lankan Bounding Box) ──
+    const lat = parseFloat(latitude);
+    const lng = parseFloat(longitude);
+
+    if (
+      !latitude || !longitude ||
+      isNaN(lat) || isNaN(lng) ||
+      lat < 5.0 || lat > 10.0 ||
+      lng < 79.0 || lng > 82.0
+    ) {
+      return NextResponse.json(
+        { success: false, message: 'Invalid location. Coordinates must be within Sri Lanka.' },
+        { status: 400 }
+      );
+    }
+
     const fine = new Fine({
       officer_id: decoded.userId,
       nic,
@@ -55,8 +71,8 @@ export async function POST(req: NextRequest) {
       vehicle_number,
       violation_id,
       fine_amount,
-      latitude: latitude || undefined,
-      longitude: longitude || undefined,
+      latitude: lat,
+      longitude: lng,
       location_address: location_address || undefined,
       description: description || undefined,
     });
@@ -156,8 +172,12 @@ export async function GET(req: NextRequest) {
       ];
     }
 
+    // Enforce strict geolocation filter – only return fines with valid GPS coordinates
+    query.latitude = { $exists: true, $ne: null };
+    query.longitude = { $exists: true, $ne: null };
+
     fines = await Fine.find(query)
-      .sort({ recorded_at: -1 });
+      .sort({ createdAt: -1 });
 
     return NextResponse.json({ success: true, fines }, { status: 200 });
   } catch (error) {
