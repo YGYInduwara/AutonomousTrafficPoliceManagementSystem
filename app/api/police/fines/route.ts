@@ -121,6 +121,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // ── GATEKEEPER: Strict Geospatial Validation (Sri Lankan Bounding Box) ──
+    const lat = parseFloat(latitude);
+    const lng = parseFloat(longitude);
+
+    if (isNaN(lat) || isNaN(lng) || lat < 5.0 || lat > 10.0 || lng < 79.0 || lng > 82.0) {
+      return NextResponse.json(
+        { success: false, message: 'CRITICAL: Invalid location. Coordinates must be within Sri Lanka.' },
+        { status: 400 }
+      );
+    }
+
     // Validate violation code
     if (!violation_id || !isValidViolationCode(violation_id)) {
       return NextResponse.json(
@@ -148,8 +159,8 @@ export async function POST(request: NextRequest) {
       violation_code: violation_id,
       violation_name: violationName,
       fine_amount: calculatedFineAmount,
-      latitude: latitude || undefined,
-      longitude: longitude || undefined,
+      latitude: lat,
+      longitude: lng,
       location_address: location_address || undefined,
       description: description || undefined,
     });
@@ -229,15 +240,15 @@ export async function POST(request: NextRequest) {
         vault: vaultData,
         warning: warningResult.warned
           ? {
-              triggered: true,
-              incidentCount: warningResult.count,
-              message:
-                'Warning SMS sent to driver for 3rd incident this month',
-            }
+            triggered: true,
+            incidentCount: warningResult.count,
+            message:
+              'Warning SMS sent to driver for 3rd incident this month',
+          }
           : {
-              triggered: false,
-              incidentCount: warningResult.count,
-            },
+            triggered: false,
+            incidentCount: warningResult.count,
+          },
       },
       { status: 201 }
     );

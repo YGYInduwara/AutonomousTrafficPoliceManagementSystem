@@ -36,6 +36,7 @@ export default function AddFine() {
     const [incidentCount, setIncidentCount] = useState(0);
     const [user, setUser] = useState<any>(null);
     const [pageLoading, setPageLoading] = useState(true);
+    const [submitError, setSubmitError] = useState<string | null>(null);
 
 
     const menuItems = [
@@ -160,28 +161,43 @@ export default function AddFine() {
 
     const handleSubmit = async () => {
         setIsSubmitting(true);
+        setSubmitError(null);
         try {
             // Get token from localStorage
             const token = localStorage.getItem('token');
             if (!token) {
-                alert('Authentication required. Please log in again.');
+                setSubmitError('Authentication required. Please log in again.');
                 setIsSubmitting(false);
                 return;
             }
 
             // Validate phone number
             if (!formData.driverPhone) {
-                alert('Phone number is required.');
+                setSubmitError('Phone number is required.');
                 setIsSubmitting(false);
                 return;
             }
 
             // For now, use the first violation as the primary one
-            // In production, you might need to handle multiple violations differently
             const primaryViolation = violationTypes.find(v => v.id === formData.violations[0]);
 
             if (!primaryViolation) {
-                alert('Please select a violation');
+                setSubmitError('Please select a violation.');
+                setIsSubmitting(false);
+                return;
+            }
+
+            // ── Client-side Geospatial Validation (Sri Lankan Bounding Box) ──
+            const lat = parseFloat(formData.latitude);
+            const lng = parseFloat(formData.longitude);
+
+            if (
+                !formData.latitude || !formData.longitude ||
+                isNaN(lat) || isNaN(lng) ||
+                lat < 5.0 || lat > 10.0 ||
+                lng < 79.0 || lng > 82.0
+            ) {
+                setSubmitError('CRITICAL: Invalid location. Coordinates must be within Sri Lanka (Lat: 5.0–10.0, Lng: 79.0–82.0). Please use "Get Current Location" or correct the values.');
                 setIsSubmitting(false);
                 return;
             }
@@ -191,7 +207,7 @@ export default function AddFine() {
                 driver_name: formData.driverName,
                 phone: formData.driverPhone,
                 vehicle_number: formData.vehicleNumber,
-                violation_id: formData.violations[0], // Assuming violation_id is a string ID from frontend
+                violation_id: formData.violations[0],
                 fine_amount: primaryViolation.amount,
                 latitude: formData.latitude,
                 longitude: formData.longitude,
@@ -209,9 +225,9 @@ export default function AddFine() {
             });
 
             if (!response.ok) {
-                const error = await response.json();
-                console.error('Error creating fine:', error);
-                alert(error.message || 'Failed to create fine');
+                const errorData = await response.json();
+                console.error('Error creating fine:', errorData);
+                setSubmitError(errorData.message || 'Failed to create fine. Please try again.');
                 setIsSubmitting(false);
                 return;
             }
@@ -231,7 +247,7 @@ export default function AddFine() {
             setShowSuccess(true);
         } catch (error) {
             console.error('Error submitting fine:', error);
-            alert('Failed to submit fine. Please try again.');
+            setSubmitError('Failed to submit fine. Please check your connection and try again.');
             setIsSubmitting(false);
         }
     };
@@ -745,7 +761,7 @@ export default function AddFine() {
                                                 <input
                                                     type="text"
                                                     value={formData.latitude}
-                                                    onChange={(e) => setFormData({ ...formData, latitude: e.target.value })}
+                                                    onChange={(e) => { setFormData({ ...formData, latitude: e.target.value }); setSubmitError(null); }}
                                                     placeholder="6.934972"
                                                     className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all"
                                                 />
@@ -755,7 +771,7 @@ export default function AddFine() {
                                                 <input
                                                     type="text"
                                                     value={formData.longitude}
-                                                    onChange={(e) => setFormData({ ...formData, longitude: e.target.value })}
+                                                    onChange={(e) => { setFormData({ ...formData, longitude: e.target.value }); setSubmitError(null); }}
                                                     placeholder="79.842574"
                                                     className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all"
                                                 />
@@ -934,6 +950,27 @@ export default function AddFine() {
                                                 </div>
                                             </div>
                                         </div>
+                                    </div>
+                                )}
+
+                                {/* Inline Error Banner */}
+                                {submitError && (
+                                    <div className="mt-6 p-4 border-l-4 border-red-500 bg-red-50 rounded-r-xl flex items-start gap-3 animate-pulse-once">
+                                        <svg className="w-6 h-6 text-red-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                        </svg>
+                                        <div className="flex-1">
+                                            <p className="font-bold text-red-800 text-sm">Submission Failed</p>
+                                            <p className="text-red-700 text-sm mt-0.5">{submitError}</p>
+                                        </div>
+                                        <button
+                                            onClick={() => setSubmitError(null)}
+                                            className="text-red-400 hover:text-red-600 transition-colors flex-shrink-0"
+                                        >
+                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                            </svg>
+                                        </button>
                                     </div>
                                 )}
 
