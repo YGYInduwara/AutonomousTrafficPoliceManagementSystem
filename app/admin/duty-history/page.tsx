@@ -85,7 +85,17 @@ export default function DutyHistoryPage() {
                     return;
                 }
 
-                setRecords(data.assignments || []);
+                const allRecords: DutyRecord[] = data.assignments || [];
+                const validLocations = allRecords.filter(
+                    (item) =>
+                        item.centroidLat != null &&
+                        item.centroidLng != null &&
+                        !isNaN(Number(item.centroidLat)) &&
+                        !isNaN(Number(item.centroidLng)) &&
+                        String(item.centroidLat).trim() !== '' &&
+                        String(item.centroidLng).trim() !== ''
+                );
+                setRecords(validLocations);
             } catch (err: any) {
                 setError(err.message || 'Network error.');
             } finally {

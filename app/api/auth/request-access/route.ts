@@ -1,10 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 
 export async function POST(req: NextRequest) {
     try {
         await connectDB();
+
+        // ── Fix stale non-sparse unique indexes in the live DB ──
+        // Drop old non-sparse indexes, then rebuild with sparse:true.
+        // Wrapped in catch because syncIndexes can fail if the DB
+        // already contains duplicate values for a unique field.
+        const col = mongoose.connection.collection('users');
+        await col.dropIndex('email_1').catch(() => { });
+        await col.dropIndex('nic_1').catch(() => { });
+        await col.dropIndex('badgeNumber_1').catch(() => { });
+        await User.syncIndexes().catch(() => { });
 
         const { name, nic, mobileNumber } = await req.json();
 

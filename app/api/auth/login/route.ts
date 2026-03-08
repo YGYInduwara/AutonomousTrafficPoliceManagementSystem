@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { email, password, badgeNumber, pin } = body;
 
-    // ── Strategy 1: Admin login (email + password) ──
+    // ── Strategy 1: Email + Password login (Admin & Citizen) ──
     if (email && password) {
       const user = await User.findOne({ email: email.toLowerCase() }).select(
         '+password +mustResetPassword'
@@ -23,9 +23,10 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (user.role !== 'admin') {
+      // Officers must use Badge ID + PIN, not email
+      if (['police', 'officer'].includes(user.role)) {
         return NextResponse.json(
-          { error: 'Admins must log in with email. Officers use Badge ID.' },
+          { error: 'Officers must log in with Badge ID & PIN.' },
           { status: 403 }
         );
       }

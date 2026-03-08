@@ -54,6 +54,26 @@ export default function DutyAssignmentsPage() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  /* AI loading status cycling */
+  const [aiStatusIdx, setAiStatusIdx] = useState(0);
+  const aiStatusMessages = [
+    'Analysing historical fine data…',
+    'Detecting peak violation hours…',
+    'Running K-Means clustering…',
+    'Identifying spatial hotspots…',
+    'Pairing officers (Buddy System)…',
+    'Applying workload constraints…',
+    'Creating duty assignments…',
+  ];
+
+  useEffect(() => {
+    if (!generating) return;
+    const interval = setInterval(() => {
+      setAiStatusIdx((prev) => (prev + 1) % aiStatusMessages.length);
+    }, 1800);
+    return () => clearInterval(interval);
+  }, [generating, aiStatusMessages.length]);
+
   /* UI */
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -85,7 +105,10 @@ export default function DutyAssignmentsPage() {
   const fetchDuties = useCallback(async () => {
     setDataLoading(true);
     try {
-      const res = await fetch('/api/assign-duties');
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/admin/duty-assignments', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         setDuties(data.assignments || []);
@@ -101,14 +124,19 @@ export default function DutyAssignmentsPage() {
     if (!authLoading) fetchDuties();
   }, [authLoading, fetchDuties]);
 
-  /* ───── Run Algorithm (POST) ───── */
+  /* ───── Run K-Means Smart Assignment (POST) ───── */
   const handleGenerate = async () => {
     setGenerating(true);
+    setAiStatusIdx(0);
     setError('');
     setSuccessMsg('');
 
     try {
-      const res = await fetch('/api/assign-duties', { method: 'POST' });
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/admin/duty-assignments/smart-assign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json();
 
       if (!res.ok || !data.success) {
@@ -116,8 +144,11 @@ export default function DutyAssignmentsPage() {
         return;
       }
 
+      const s = data.summary;
+      const a = data.algorithm;
+      const peakHrs = (a?.peakHoursIdentified || []).length;
       setSuccessMsg(
-        `✅ ${data.totalZones} patrol zones created · ${data.officersDeployed} officers deployed · ${data.smsResults?.filter((s: any) => s.sent).length || 0} SMS sent`
+        `✅ Smart Duty Assignment Complete! — ${s?.dutiesCreated || 0} duties created across ${a?.hotspotClustersFound || 0} K-Means clusters · ${peakHrs} peak hour${peakHrs !== 1 ? 's' : ''} targeted · ${s?.activeOfficers || 0} officers · ${s?.hotspotsSkipped || 0} skipped`
       );
 
       // Re-fetch to update map + table
@@ -236,14 +267,16 @@ export default function DutyAssignmentsPage() {
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
                       </svg>
-                      Assign Duties…
+                      <span className="inline-block min-w-[200px] text-left transition-all duration-300">
+                        {aiStatusMessages[aiStatusIdx]}
+                      </span>
                     </>
                   ) : (
                     <>
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                       </svg>
-                      Assign Duties
+                      Run K-Means Assignment
                     </>
                   )}
                 </button>
@@ -334,7 +367,7 @@ export default function DutyAssignmentsPage() {
                   </div>
                   <h3 className="text-lg font-bold text-gray-800 mb-1">No Patrol Zones</h3>
                   <p className="text-sm text-gray-500">
-                    Click <span className="font-semibold text-blue-950">Run Spatiotemporal Algorithm</span> to generate patrol zones and visualize them here.
+                    Click <span className="font-semibold text-blue-950">Run K-Means Assignment</span> to generate patrol zones and visualize them here.
                   </p>
                 </div>
               </div>
