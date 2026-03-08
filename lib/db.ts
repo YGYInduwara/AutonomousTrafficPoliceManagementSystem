@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-
+console.log("MAGE DB LINK EKA:", process.env.MONGODB_URI);
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://tbandara295:12345@cluster0.lxxbaar.mongodb.net/ATPMS?appName=Cluster0';
 
 if (!MONGODB_URI) {
@@ -23,7 +23,7 @@ async function connectDB() {
     };
 
     cached.promise = mongoose.connect(MONGODB_URI, opts).then((mongoose) => {
-      
+
       return mongoose;
     });
   }

@@ -52,7 +52,7 @@ export default function AdminLocationsPage() {
     { name: 'Manage Lawyers', href: '/admin/lawyers', icon: 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3' },
     { name: 'Manage Fines', href: '/admin/fines', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
     { name: 'All Fines', href: '/admin/all-fines', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
-    { name: 'Violation Map', href: '/admin/locations',icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z', active: true },
+    { name: 'Violation Map', href: '/admin/locations', icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z', active: true },
     { name: 'Duty Assignments', href: '/admin/duty-assignments', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
   ];
 
@@ -85,7 +85,7 @@ export default function AdminLocationsPage() {
   const fetchViolations = async (token: string) => {
     try {
       setLoading(true);
-      const response = await fetch('/api/admin/fines', {
+      const response = await fetch('/api/fines', {
         headers: { 'Authorization': `Bearer ${token}` },
       });
 
@@ -164,9 +164,8 @@ export default function AdminLocationsPage() {
     <div className="flex h-screen bg-gray-50">
       {/* Sidebar */}
       <aside
-        className={`${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative`}
+        className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative`}
       >
         <div className="p-6 border-b border-blue-800">
           <h1 className="text-2xl font-bold">Admin Panel</h1>
@@ -177,9 +176,8 @@ export default function AdminLocationsPage() {
             <Link
               key={index}
               href={item.href}
-              className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition ${
-                item.active ? 'bg-blue-800 text-white' : 'text-blue-100 hover:bg-blue-800'
-              }`}
+              className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition ${item.active ? 'bg-blue-800 text-white' : 'text-blue-100 hover:bg-blue-800'
+                }`}
             >
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d={item.icon} />
@@ -267,23 +265,21 @@ export default function AdminLocationsPage() {
                         <div
                           key={violation._id}
                           onClick={() => setSelectedViolation(violation)}
-                          className={`p-3 rounded-lg cursor-pointer transition ${
-                            selectedViolation?._id === violation._id
+                          className={`p-3 rounded-lg cursor-pointer transition ${selectedViolation?._id === violation._id
                               ? 'bg-blue-950 text-white'
                               : 'bg-gray-50 hover:bg-gray-100 text-gray-800'
-                          }`}
+                            }`}
                         >
                           <p className="font-semibold text-sm">{violation.vehicle_number}</p>
                           <p className="text-xs opacity-75">{violation.violation_name || 'Unknown'}</p>
                           <p className="text-xs mt-1 font-mono opacity-75">{violation.nic}</p>
                           <p className="text-xs mt-1">
-                            <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${
-                              violation.status === 'paid'
+                            <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${violation.status === 'paid'
                                 ? 'bg-green-100 text-green-800'
                                 : violation.status === 'issued'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-yellow-100 text-yellow-800'
-                            }`}>
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'bg-yellow-100 text-yellow-800'
+                              }`}>
                               {violation.status}
                             </span>
                           </p>
@@ -352,13 +348,12 @@ export default function AdminLocationsPage() {
                 <p className="text-sm text-gray-600 font-semibold">Status</p>
                 <div className="mt-1">
                   <span
-                    className={`inline-block px-3 py-1 rounded-full text-xs font-semibold ${
-                      selectedViolation.status === 'paid'
+                    className={`inline-block px-3 py-1 rounded-full text-xs font-semibold ${selectedViolation.status === 'paid'
                         ? 'bg-green-100 text-green-800'
                         : selectedViolation.status === 'issued'
-                        ? 'bg-blue-100 text-blue-800'
-                        : 'bg-yellow-100 text-yellow-800'
-                    }`}
+                          ? 'bg-blue-100 text-blue-800'
+                          : 'bg-yellow-100 text-yellow-800'
+                      }`}
                   >
                     {selectedViolation.status.charAt(0).toUpperCase() + selectedViolation.status.slice(1)}
                   </span>

@@ -4,6 +4,7 @@ import Fine from '@/models/Fine';
 import Violation from '@/models/Violation';
 import User from '@/models/User';
 import { verifyToken, hashPassword } from '@/lib/auth';
+import mongoose from 'mongoose';
 
 // Ensure Violation model is registered for populate (prevent tree-shaking)
 void Violation;
@@ -149,18 +150,25 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    // ── Data Isolation via officerId search param ──
+    const officerId = req.nextUrl.searchParams.get('officerId');
     const search = req.nextUrl.searchParams.get('search');
     let query: any = {};
-    let fines;
 
-    if (decoded.role === 'police') {
-      query.officer_id = decoded.userId;
+    if (officerId) {
+      // Police request – show only this officer's fines
+      query.officer_id = new mongoose.Types.ObjectId(officerId);
+    } else if (decoded.role === 'police') {
+      // Fallback: if no officerId param but token is police, use token's userId
+      query.officer_id = new mongoose.Types.ObjectId(decoded.userId);
     } else if (decoded.role !== 'admin') {
+      // Neither police nor admin
       return NextResponse.json(
         { error: 'Permission denied' },
         { status: 403 }
       );
     }
+    // Admin without officerId → query stays {}, fetches ALL fines
 
     // Add search filter if provided
     if (search && search.trim()) {
@@ -172,11 +180,7 @@ export async function GET(req: NextRequest) {
       ];
     }
 
-    // Enforce strict geolocation filter – only return fines with valid GPS coordinates
-    query.latitude = { $exists: true, $ne: null };
-    query.longitude = { $exists: true, $ne: null };
-
-    fines = await Fine.find(query)
+    const fines = await Fine.find(query)
       .sort({ createdAt: -1 });
 
     return NextResponse.json({ success: true, fines }, { status: 200 });

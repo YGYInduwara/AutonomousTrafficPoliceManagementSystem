@@ -192,8 +192,9 @@ export async function getRecentFinesForDashboard(limit: number = 5, officerId?: 
     }
 
     const recentFines = await Fine.find(query)
-      .populate('officer_id')
-      .sort({ recorded_at: -1 })
+      .select('vehicle_number violation_name fine_amount location_address createdAt status')
+      .populate('officer_id', 'name badge_number')
+      .sort({ createdAt: -1 })
       .limit(limit)
       .lean();
 

@@ -14,6 +14,7 @@ export interface IFine extends Document {
   location_address?: string;
   description?: string;
   officer_id: mongoose.Types.ObjectId;
+  officerBadgeNumber?: string;
   status: 'issued' | 'pending' | 'paid' | 'appealed' | 'cancelled';
   recorded_at: Date;
   paid_at?: Date;
@@ -87,6 +88,11 @@ const FineSchema = new Schema<IFine>(
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+      index: true,
+    },
+    officerBadgeNumber: {
+      type: String,
+      default: undefined,
       index: true,
     },
     status: {

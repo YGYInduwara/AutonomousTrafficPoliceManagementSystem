@@ -6,8 +6,6 @@ import dynamic from 'next/dynamic';
 import { generateConciseSMSSummary, FineSummaryData } from '@/lib/fineSummary';
 import { useRouter } from 'next/navigation';
 import LicenseScanner, { ScanResult } from '@/components/LicenseScanner';
-import { VehiclePlateScanner } from '@/components/LicenseScanner';
-import { VehiclePlateScanResult } from '@/utils/ocrScanner';
 
 const LocationMap = dynamic(() => import('@/components/LocationMap'), { ssr: false });
 
@@ -37,6 +35,7 @@ export default function AddFine() {
     const [user, setUser] = useState<any>(null);
     const [pageLoading, setPageLoading] = useState(true);
     const [submitError, setSubmitError] = useState<string | null>(null);
+    const [isFetchingAddress, setIsFetchingAddress] = useState(false);
 
 
     const menuItems = [
@@ -126,12 +125,7 @@ export default function AddFine() {
         }));
     };
 
-    const handleVehicleScanComplete = (data: VehiclePlateScanResult) => {
-        setFormData(prev => ({
-            ...prev,
-            vehicleNumber: data.vehicleNumber || prev.vehicleNumber,
-        }));
-    };
+
 
     const calculateTotal = () => {
         return formData.violations.reduce((total, vId) => {
@@ -149,12 +143,41 @@ export default function AddFine() {
 
     const getCurrentLocation = () => {
         if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition((position) => {
+            navigator.geolocation.getCurrentPosition(async (position) => {
+                const lat = position.coords.latitude.toFixed(6);
+                const lng = position.coords.longitude.toFixed(6);
+
                 setFormData(prev => ({
                     ...prev,
-                    latitude: position.coords.latitude.toFixed(6),
-                    longitude: position.coords.longitude.toFixed(6),
+                    latitude: lat,
+                    longitude: lng,
+                    location: '',
                 }));
+
+                // Reverse-geocode using Nominatim
+                try {
+                    setIsFetchingAddress(true);
+                    const res = await fetch(
+                        'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lng,
+                        {
+                            headers: {
+                                'User-Agent': 'ATPMS_Research_Project/1.0',
+                                'Accept-Language': 'en-US,en;q=0.9',
+                            },
+                        }
+                    );
+                    const data = await res.json();
+                    if (data.display_name) {
+                        setFormData(prev => ({ ...prev, location: data.display_name }));
+                    } else {
+                        setFormData(prev => ({ ...prev, location: 'Location pinned at: ' + lat + ', ' + lng }));
+                    }
+                } catch (err) {
+                    console.error('Reverse geocoding failed:', err);
+                    setFormData(prev => ({ ...prev, location: 'Location pinned at: ' + lat + ', ' + lng }));
+                } finally {
+                    setIsFetchingAddress(false);
+                }
             });
         }
     };
@@ -600,7 +623,6 @@ export default function AddFine() {
                                                     placeholder="CAB-1234"
                                                     className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all uppercase"
                                                 />
-                                                <VehiclePlateScanner onScanComplete={handleVehicleScanComplete} />
                                             </div>
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">Vehicle Type *</label>
@@ -746,13 +768,23 @@ export default function AddFine() {
 
                                         <div>
                                             <label className="block text-sm font-semibold text-blue-950 mb-2">Location Description *</label>
-                                            <input
-                                                type="text"
-                                                value={formData.location}
-                                                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                                                placeholder="e.g., Near Colombo Fort Railway Station"
-                                                className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all"
-                                            />
+                                            <div className="relative">
+                                                <input
+                                                    type="text"
+                                                    value={isFetchingAddress ? '' : formData.location}
+                                                    readOnly={true}
+                                                    placeholder={isFetchingAddress ? 'Fetching address...' : 'Click "Get Current Location" below'}
+                                                    className="w-full px-4 py-3 bg-gray-100 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 cursor-not-allowed focus:outline-none transition-all"
+                                                />
+                                                {isFetchingAddress && (
+                                                    <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                                                        <svg className="animate-spin w-5 h-5 text-blue-600" fill="none" viewBox="0 0 24 24">
+                                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                                        </svg>
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
 
                                         <div className="grid sm:grid-cols-2 gap-4">

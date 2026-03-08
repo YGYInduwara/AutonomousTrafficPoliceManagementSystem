@@ -2,13 +2,17 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IUser extends Document {
   name: string;
-  email: string;
-  password: string;
+  email?: string;
+  password?: string;
   phone?: string;
+  mobileNumber?: string;
   nic?: string;
   gender?: 'male' | 'female' | 'other';
-  role: 'user' | 'police' | 'admin' | 'court_staff' | 'judge' | 'lawyer';
+  role: 'user' | 'police' | 'officer' | 'admin' | 'court_staff' | 'judge' | 'lawyer';
   officerId?: string;
+  badgeNumber?: string;
+  pin?: string;
+  status?: 'pending' | 'active';
   department?: string;
   courtId?: string;
   barCouncilId?: string;
@@ -32,24 +36,32 @@ const UserSchema = new Schema<IUser>(
     },
     email: {
       type: String,
-      required: [true, 'Please provide an email'],
       unique: true,
+      sparse: true,
       lowercase: true,
+      default: undefined,
       match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please provide a valid email'],
     },
     password: {
       type: String,
-      required: [true, 'Please provide a password'],
-      minlength: 6,
+      default: undefined,
       select: false,
     },
     phone: {
       type: String,
       trim: true,
     },
+    mobileNumber: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
     nic: {
       type: String,
       trim: true,
+      unique: true,
+      sparse: true,
+      default: undefined,
     },
     gender: {
       type: String,
@@ -58,7 +70,7 @@ const UserSchema = new Schema<IUser>(
     },
     role: {
       type: String,
-      enum: ['user', 'police', 'admin', 'court_staff', 'judge', 'lawyer'],
+      enum: ['user', 'police', 'officer', 'admin', 'court_staff', 'judge', 'lawyer'],
       default: 'user',
       required: true,
     },
@@ -66,6 +78,23 @@ const UserSchema = new Schema<IUser>(
       type: String,
       default: undefined,
       index: true,
+    },
+    badgeNumber: {
+      type: String,
+      unique: true,
+      sparse: true,
+      default: undefined,
+      index: true,
+    },
+    pin: {
+      type: String,
+      default: undefined,
+      select: false,
+    },
+    status: {
+      type: String,
+      enum: ['pending', 'active'],
+      default: 'pending',
     },
     department: {
       type: String,

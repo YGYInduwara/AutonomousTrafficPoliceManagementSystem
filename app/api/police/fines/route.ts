@@ -33,20 +33,23 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const type = searchParams.get('type');
     const search = searchParams.get('search');
+    const officerIdParam = searchParams.get('officerId');
 
     let query: any = {};
-    let fines;
 
-    if (decoded.role === 'police') {
-      // Convert userId string to ObjectId for querying
-      const officerId = new mongoose.Types.ObjectId(decoded.userId);
-      query.officer_id = officerId;
+    if (officerIdParam) {
+      // Explicit officerId from URL → show only that officer's fines
+      query.officer_id = new mongoose.Types.ObjectId(officerIdParam);
+    } else if (decoded.role === 'police') {
+      // Fallback: no officerId param but token is police → use token's userId
+      query.officer_id = new mongoose.Types.ObjectId(decoded.userId);
     } else if (decoded.role !== 'admin') {
       return NextResponse.json(
         { success: false, message: 'Permission denied' },
         { status: 403 }
       );
     }
+    // Admin without officerId → query stays {}, fetches ALL fines
 
     // Add search filter if provided
     if (search && search.trim()) {
@@ -58,7 +61,7 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    fines = await Fine.find(query)
+    const fines = await Fine.find(query)
       .sort({ recorded_at: -1 });
 
     return NextResponse.json({ success: true, fines }, { status: 200 });
