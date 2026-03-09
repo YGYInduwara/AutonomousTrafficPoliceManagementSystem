@@ -5,6 +5,7 @@ import Notification from '@/models/Notification';
 import User from '@/models/User';
 import { nearestStation } from '@/lib/policeStations';
 import { verifyToken } from '@/lib/auth';
+import { sanitizeStr, validateLatLng, validateText } from '@/lib/validate';
 import mongoose from 'mongoose';
 
 // POST /api/safety/emergency
@@ -25,13 +26,21 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { latitude, longitude, description, incident_type } = body;
+    const { latitude, longitude, incident_type } = body;
+    const description = sanitizeStr(body.description ?? '');
 
-    if (typeof latitude !== 'number' || typeof longitude !== 'number') {
-      return NextResponse.json({ success: false, message: 'latitude and longitude are required numbers' }, { status: 400 });
+    const latLngErr = validateLatLng(latitude, longitude);
+    if (latLngErr) return NextResponse.json({ success: false, message: latLngErr }, { status: 400 });
+
+    if (description) {
+      const descErr = validateText(description, 'Description', { max: 500 });
+      if (descErr) return NextResponse.json({ success: false, message: descErr }, { status: 400 });
     }
 
     const VALID_INCIDENT_TYPES = ['robbery', 'rape', 'harassment', 'assault', 'traffic_accident', 'kidnapping', 'vandalism', 'other'];
+    if (incident_type && !VALID_INCIDENT_TYPES.includes(incident_type)) {
+      return NextResponse.json({ success: false, message: `Invalid incident type. Allowed: ${VALID_INCIDENT_TYPES.join(', ')}` }, { status: 400 });
+    }
     const resolvedIncidentType = VALID_INCIDENT_TYPES.includes(incident_type) ? incident_type : 'other';
 
     // Rate-limit: citizen cannot have more than 1 active alert at a time

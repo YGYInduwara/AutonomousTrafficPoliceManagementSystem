@@ -7,6 +7,7 @@ import Vault from '@/models/Vault';
 import AuditLog from '@/models/AuditLog';
 import User from '@/models/User';
 import { verifyToken } from '@/lib/auth';
+import { sanitizeStr, validateText, validateAmount } from '@/lib/validate';
 import mongoose from 'mongoose';
 
 // Ensure Mongoose models are registered for populate (prevents tree-shaking)
@@ -135,24 +136,19 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const {
-      court_schedule_id,
-      verdict_type,
-      explanation,
-      reduced_fine_amount,
-      penalty_points,
-      license_suspension_days,
-      community_service_hours,
-      is_appealable = true,
-    } = body;
+    const court_schedule_id      = body.court_schedule_id;
+    const verdict_type           = sanitizeStr(body.verdict_type ?? '');
+    const explanation            = sanitizeStr(body.explanation ?? '');
+    const reduced_fine_amount    = body.reduced_fine_amount;
+    const penalty_points         = body.penalty_points !== undefined ? Number(body.penalty_points) : undefined;
+    const license_suspension_days = body.license_suspension_days !== undefined ? Number(body.license_suspension_days) : undefined;
+    const community_service_hours = body.community_service_hours !== undefined ? Number(body.community_service_hours) : undefined;
+    const is_appealable          = body.is_appealable !== undefined ? !!body.is_appealable : true;
 
     // Validation
     if (!court_schedule_id || !verdict_type || !explanation) {
       return NextResponse.json(
-        {
-          success: false,
-          message: 'Missing required fields: court_schedule_id, verdict_type, explanation',
-        },
+        { success: false, message: 'court_schedule_id, verdict_type, and explanation are required.' },
         { status: 400 }
       );
     }
@@ -160,20 +156,30 @@ export async function POST(request: NextRequest) {
     // Validate verdict type
     if (!VERDICT_TYPES.includes(verdict_type)) {
       return NextResponse.json(
-        {
-          success: false,
-          message: `Invalid verdict type. Must be one of: ${VERDICT_TYPES.join(', ')}`,
-        },
+        { success: false, message: `Invalid verdict type. Must be one of: ${VERDICT_TYPES.join(', ')}` },
         { status: 400 }
       );
     }
 
+    // Validate explanation
+    const explanationErr = validateText(explanation, 'Explanation', { min: 20, max: 5000 });
+    if (explanationErr) return NextResponse.json({ success: false, message: explanationErr }, { status: 400 });
+
+    // Validate numeric fields
+    if (penalty_points !== undefined && (isNaN(penalty_points) || penalty_points < 0 || penalty_points > 12))
+      return NextResponse.json({ success: false, message: 'Penalty points must be between 0 and 12.' }, { status: 400 });
+    if (license_suspension_days !== undefined && (isNaN(license_suspension_days) || license_suspension_days < 0 || license_suspension_days > 3650))
+      return NextResponse.json({ success: false, message: 'License suspension days must be between 0 and 3650.' }, { status: 400 });
+    if (community_service_hours !== undefined && (isNaN(community_service_hours) || community_service_hours < 0 || community_service_hours > 10000))
+      return NextResponse.json({ success: false, message: 'Community service hours must be between 0 and 10000.' }, { status: 400 });
+
     // Validate conditional required fields
-    if (verdict_type === 'reduced_fine' && !reduced_fine_amount) {
-      return NextResponse.json(
-        { success: false, message: 'reduced_fine_amount is required for reduced_fine verdict' },
-        { status: 400 }
-      );
+    if (verdict_type === 'reduced_fine') {
+      if (!reduced_fine_amount) {
+        return NextResponse.json({ success: false, message: 'reduced_fine_amount is required for reduced_fine verdict.' }, { status: 400 });
+      }
+      const amtErr = validateAmount(reduced_fine_amount, 'Reduced fine amount');
+      if (amtErr) return NextResponse.json({ success: false, message: amtErr }, { status: 400 });
     }
 
     // Find court schedule

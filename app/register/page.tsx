@@ -25,14 +25,46 @@ export default function RegisterPage() {
     });
   };
 
+  const validateForm = (): string | null => {
+    const name  = formData.name.trim();
+    const email = formData.email.trim().toLowerCase();
+    const phone = formData.phone.trim();
+    const nic   = formData.nic.trim().toUpperCase();
+
+    if (!name) return 'Full name is required.';
+    if (name.length < 2) return 'Name must be at least 2 characters.';
+    if (name.length > 100) return 'Name must not exceed 100 characters.';
+    if (!/^[a-zA-Z\s'\-\.]+$/.test(name)) return 'Name may only contain letters, spaces, hyphens, or apostrophes.';
+
+    if (!email) return 'Email is required.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return 'Enter a valid email address.';
+
+    if (nic && !/^(\d{9}[VX]|\d{12})$/.test(nic)) return 'Enter a valid NIC (e.g. 200012345678 or 991234567V).';
+
+    if (phone) {
+      const digits = phone.replace(/[\s\-()]/g, '');
+      if (!/^(0[1-9]\d{8}|\+?94[1-9]\d{8})$/.test(digits)) return 'Enter a valid Sri Lanka phone number (e.g. 0771234567).';
+    }
+
+    if (!formData.password) return 'Password is required.';
+    if (formData.password.length < 8) return 'Password must be at least 8 characters.';
+    if (formData.password.length > 128) return 'Password must not exceed 128 characters.';
+    if (!/[A-Z]/.test(formData.password)) return 'Password must contain at least one uppercase letter.';
+    if (!/[a-z]/.test(formData.password)) return 'Password must contain at least one lowercase letter.';
+    if (!/[0-9]/.test(formData.password)) return 'Password must contain at least one number.';
+    if (!/[^A-Za-z0-9]/.test(formData.password)) return 'Password must contain at least one special character (e.g. @, #, !).';
+
+    if (formData.password !== formData.confirmPassword) return 'Passwords do not match.';
+
+    return null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match');
-      return;
-    }
+    const validationError = validateForm();
+    if (validationError) { setError(validationError); return; }
 
     setLoading(true);
 
@@ -116,30 +148,34 @@ export default function RegisterPage() {
 
           <div>
             <label className="block text-sm font-semibold text-blue-950 mb-2">
-              NIC Number
+              NIC Number <span className="text-blue-800/40 font-normal text-xs">(optional)</span>
             </label>
             <input
               type="text"
               name="nic"
               value={formData.nic}
               onChange={handleChange}
-              placeholder="200012345678"
-              className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none"
+              placeholder="200012345678 or 991234567V"
+              maxLength={12}
+              className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none font-mono"
             />
+            <p className="text-xs text-blue-800/40 mt-1">9 digits + V/X (old) or 12 digits (new)</p>
           </div>
 
           <div>
             <label className="block text-sm font-semibold text-blue-950 mb-2">
-              Phone Number
+              Phone Number <span className="text-blue-800/40 font-normal text-xs">(optional)</span>
             </label>
             <input
               type="tel"
               name="phone"
               value={formData.phone}
               onChange={handleChange}
-              placeholder="+94712345678"
+              placeholder="0771234567"
+              maxLength={15}
               className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none"
             />
+            <p className="text-xs text-blue-800/40 mt-1">Sri Lanka format: 07XXXXXXXX or +94XXXXXXXXX</p>
           </div>
 
           <div>
@@ -152,9 +188,11 @@ export default function RegisterPage() {
               value={formData.password}
               onChange={handleChange}
               placeholder="••••••••"
+              maxLength={128}
               className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none"
               required
             />
+            <p className="text-xs text-blue-800/40 mt-1">Min 8 chars · uppercase · lowercase · number · special char (e.g. @#!)</p>
           </div>
 
           <div>

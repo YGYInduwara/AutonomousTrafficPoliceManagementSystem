@@ -96,7 +96,7 @@ export default function CitizenCourtPage() {
   const token       = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const authHeader  = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
 
-  // ── Auth ─────────────────────────────────────────────────────────────
+  // Auth 
   useEffect(() => {
     if (!token) { router.push('/login'); return; }
     try {
@@ -105,7 +105,7 @@ export default function CitizenCourtPage() {
     } catch { /* ignore */ }
   }, [token, router]);
 
-  // ── Fetch escalated vaults ────────────────────────────────────────────
+  //  Fetch escalated vaults 
   const fetchVaults = useCallback(async () => {
     const res  = await fetch('/api/vaults?status=escalated_to_court&limit=50', { headers: authHeader });
     const data = await res.json();
@@ -115,7 +115,7 @@ export default function CitizenCourtPage() {
     }
   }, []);
 
-  // ── Fetch hearing for selected vault ─────────────────────────────────
+  //  Fetch hearing for selected vault 
   const fetchSchedule = useCallback(async (vaultId: string) => {
     const res  = await fetch(`/api/court/schedules/my?vault_id=${vaultId}`, { headers: authHeader });
     const data = await res.json();
@@ -130,7 +130,7 @@ export default function CitizenCourtPage() {
     }
   }, []);
 
-  // ── Fetch available slots ─────────────────────────────────────────────
+  //  Fetch available slots 
   const fetchSlots = useCallback(async () => {
     setSlotsLoading(true);
     const res  = await fetch('/api/court/availability?available_only=true', { headers: authHeader });
@@ -139,7 +139,7 @@ export default function CitizenCourtPage() {
     setSlotsLoading(false);
   }, []);
 
-  // ── Fetch notifications ────────────────────────────────────────────────
+  //  Fetch notifications 
   const fetchNotifications = useCallback(async () => {
     const res  = await fetch('/api/notifications?limit=30', { headers: authHeader });
     const data = await res.json();
@@ -149,7 +149,7 @@ export default function CitizenCourtPage() {
     }
   }, []);
 
-  // ── Initial load ──────────────────────────────────────────────────────
+  // Initial load 
   useEffect(() => {
     if (!token) return;
     setLoading(true);
@@ -158,12 +158,12 @@ export default function CitizenCourtPage() {
       .finally(() => setLoading(false));
   }, [token]);
 
-  // ── Fetch schedule when vault changes ─────────────────────────────────
+  //  Fetch schedule when vault changes 
   useEffect(() => {
     if (selectedVault) fetchSchedule(selectedVault.vault_id);
   }, [selectedVault]);
 
-  // ── Book a slot ───────────────────────────────────────────────────────
+  // Book a slot 
   async function handleBook() {
     if (!selectedVault || !selectedSlot) return;
     setBooking(true); setError('');
@@ -181,7 +181,7 @@ export default function CitizenCourtPage() {
     setBooking(false);
   }
 
-  // ── Reschedule a declined hearing ─────────────────────────────────────
+  // Reschedule a declined hearing 
   async function handleReschedule() {
     if (!schedule || !selectedSlot) return;
     setBooking(true); setError('');
@@ -199,7 +199,7 @@ export default function CitizenCourtPage() {
     setBooking(false);
   }
 
-  // ── Mark notification as read ─────────────────────────────────────────
+  // Mark notification as read 
   async function markRead(notifId: string) {
     await fetch(`/api/notifications/${notifId}/read`, { method: 'PATCH', headers: authHeader });
     setNotifications(prev => prev.map(n => n._id === notifId ? { ...n, is_read: true } : n));
@@ -217,7 +217,7 @@ export default function CitizenCourtPage() {
     router.push('/login');
   };
 
-  // ── Helpers ───────────────────────────────────────────────────────────
+  // Helpers 
   const daysUntil = (dateStr: string) => {
     const diff = new Date(dateStr).getTime() - Date.now();
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
@@ -242,7 +242,7 @@ export default function CitizenCourtPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      {/* ── Sidebar ──────────────────────────────────────────────────────── */}
+      {/*  Sidebar  */}
       <aside className={`fixed inset-y-0 left-0 w-72 bg-blue-950 flex flex-col z-50 transform ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       } lg:translate-x-0 transition-transform duration-300`}>
@@ -480,7 +480,7 @@ export default function CitizenCourtPage() {
                           </div>
                           <p className="text-gray-600 font-semibold text-sm mb-1">No slots available yet</p>
                           <p className="text-gray-400 text-xs max-w-xs mx-auto leading-relaxed">
-                            The court staff has not opened any hearing slots yet. Your case is registered and in the queue — please check back later.
+                            The court staff has not opened any hearing slots yet. Your case is registered and in the queue. please check back later.
                           </p>
                           <div className="mt-4 bg-blue-50 border border-blue-100 rounded-xl p-4 text-left max-w-sm mx-auto">
                             <p className="text-xs font-bold text-blue-800 mb-2">What happens next?</p>

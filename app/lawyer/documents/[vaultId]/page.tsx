@@ -69,12 +69,54 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'activity',     label: 'Activity' },
 ];
 
+/* ─── Icon helper ───────────────────────────────────────────────────────── */
+function Icon({ d, className = 'w-5 h-5' }: { d: string; className?: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} />
+    </svg>
+  );
+}
+
+/* ─── SVG paths ─────────────────────────────────────────────────────────── */
+const P = {
+  home:     'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
+  chat:     'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z',
+  doc:      'M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z',
+  store:    'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z',
+  logout:   'M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1',
+  shield:   'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4',
+  ai:       'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z',
+  generate: 'M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7',
+  comment:  'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z',
+  activity: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
+};
+
+/* ─── Sidebar nav tabs with icons ───────────────────────────────────────── */
+const NAV_TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'evidence',     label: 'Evidence Files',  icon: P.shield },
+  { id: 'documents',    label: 'Legal Documents', icon: P.doc },
+  { id: 'generate',     label: 'Generate (AI)',   icon: P.generate },
+  { id: 'legal-assist', label: 'Legal Assist',    icon: P.ai },
+  { id: 'comments',     label: 'Comments',        icon: P.comment },
+  { id: 'activity',     label: 'Activity',        icon: P.activity },
+];
+
 export default function LawyerDocumentsPage() {
   const { vaultId } = useParams<{ vaultId: string }>();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>('evidence');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState<any>(null);
+  const [clock, setClock] = useState('');
+
+  useEffect(() => {
+    const tick = () =>
+      setClock(new Date().toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   // Evidence
   const [evidence, setEvidence] = useState<any[]>([]);
@@ -259,108 +301,134 @@ export default function LawyerDocumentsPage() {
   return (
     <div className="min-h-screen bg-gray-50 flex">
       {/* ── Sidebar ──────────────────────────────────────────────────────────── */}
-      <aside className={`fixed inset-y-0 left-0 w-72 bg-blue-950 flex flex-col z-50 transform ${
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } lg:translate-x-0 transition-transform duration-300`}>
-        {/* Logo */}
-        <div className="p-6 border-b border-white/10">
-          <Link href="/lawyer/dashboard" className="flex items-center space-x-3">
-            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden">
-              <img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" />
+      <aside className={`fixed inset-y-0 left-0 w-64 bg-blue-950 flex flex-col z-50 transition-transform duration-300 ease-in-out
+        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}>
+
+        {/* Brand */}
+        <div className="px-5 py-5 border-b border-white/10 flex-shrink-0">
+          <Link href="/lawyer/dashboard" className="flex items-center gap-3">
+            <div className="w-9 h-9 bg-blue-700 rounded-xl flex items-center justify-center flex-shrink-0 shadow-lg shadow-blue-950/40">
+              <img
+                src="/logo.png" alt="ATPMS"
+                className="w-7 h-7 object-contain"
+                onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+              />
             </div>
             <div>
-              <span className="text-white font-bold text-xl block">ATPMS</span>
-              <span className="text-blue-200/60 text-xs">Lawyer Portal</span>
+              <p className="text-white font-black text-base leading-none tracking-tight">ATPMS</p>
+              <p className="text-blue-300 text-[11px] mt-0.5 font-medium">Lawyer Portal</p>
             </div>
           </Link>
         </div>
 
-        {/* User info */}
-        <div className="p-6 border-b border-white/10">
-          <div className="flex items-center space-x-3">
-            <div className="w-12 h-12 bg-blue-800 rounded-full flex items-center justify-center">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
+        {/* User card */}
+        <div className="px-4 py-4 border-b border-white/10 flex-shrink-0">
+          <div className="flex items-center gap-3 p-3 bg-blue-900 rounded-xl">
+            <div className="w-10 h-10 bg-blue-700 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0 shadow">
+              {user?.name?.charAt(0)?.toUpperCase() || 'L'}
             </div>
-            <div>
-              <div className="text-white font-semibold truncate max-w-[140px]">{user?.name || 'Lawyer'}</div>
-              <div className="text-blue-200/60 text-xs">Lawyer</div>
+            <div className="min-w-0 flex-1">
+              <p className="text-white text-sm font-semibold truncate">{user?.name || 'Lawyer'}</p>
+              <p className="text-blue-300 text-[11px] truncate">{user?.specialization || 'Attorney at Law'}</p>
             </div>
+            <span className="w-2.5 h-2.5 bg-green-400 rounded-full flex-shrink-0 ring-2 ring-blue-950" />
           </div>
+          <p className="text-center text-blue-300/60 text-xs font-mono mt-2.5 tabular-nums">{clock}</p>
         </div>
 
-        {/* Case info */}
-        <div className="px-6 py-4 border-b border-white/10 bg-white/5">
-          <p className="text-blue-200/40 text-xs font-semibold uppercase tracking-widest mb-2">Current Case</p>
+        {/* Current case */}
+        <div className="px-4 py-3 border-b border-white/10 flex-shrink-0 bg-white/5">
+          <p className="text-blue-300/70 text-[10px] font-bold uppercase tracking-widest mb-1.5">Current Case</p>
           <p className="text-white font-mono text-xs bg-white/10 rounded-lg px-3 py-2 break-all">{vaultId}</p>
-          <Link href={`/lawyer/chat/${vaultId}`}
-            className="mt-3 flex items-center gap-2 text-xs text-blue-200/70 hover:text-white transition-colors">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-            </svg>
-            Switch to Client Chat
-          </Link>
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          <p className="text-blue-200/40 text-xs font-semibold uppercase tracking-widest px-4 pb-1 pt-2">Navigation</p>
-          <Link href="/lawyer/dashboard"
-            className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-            </svg>
-            <span>Dashboard</span>
-          </Link>
-          <Link href="/lawyer/marketplace"
-            className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-            </svg>
-            <span>Marketplace</span>
-          </Link>
+        <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-5 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-blue-800">
 
-          <p className="text-blue-200/40 text-xs font-semibold uppercase tracking-widest px-4 pb-1 pt-4">Case Tabs</p>
-          {TABS.map(t => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-xl text-sm transition-colors text-left ${
-                tab === t.id ? 'bg-white/15 text-white font-semibold' : 'text-blue-200/70 hover:bg-white/10'
-              }`}>
-              <span>{t.label}</span>
-              {tab === t.id && <span className="ml-auto w-2 h-2 rounded-full bg-white/60" />}
-            </button>
-          ))}
+          {/* WORKSPACE */}
+          <div>
+            <p className="text-blue-300/70 text-[10px] font-bold uppercase tracking-widest px-2 mb-1.5 select-none">WORKSPACE</p>
+            <div className="space-y-0.5">
+              <Link href="/lawyer/dashboard"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-blue-200 hover:bg-blue-900 hover:text-white transition-all duration-150">
+                <Icon d={P.home} className="w-4 h-4 flex-shrink-0" />
+                <span className="font-medium">Dashboard</span>
+              </Link>
+              <Link href="/lawyer/marketplace"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-blue-200 hover:bg-blue-900 hover:text-white transition-all duration-150">
+                <Icon d={P.store} className="w-4 h-4 flex-shrink-0" />
+                <span className="font-medium">Marketplace</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* COMMUNICATION */}
+          <div>
+            <p className="text-blue-300/70 text-[10px] font-bold uppercase tracking-widest px-2 mb-1.5 select-none">COMMUNICATION</p>
+            <div className="space-y-0.5">
+              <Link href={`/lawyer/chat/${vaultId}`}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-blue-200 hover:bg-blue-900 hover:text-white transition-all duration-150">
+                <Icon d={P.chat} className="w-4 h-4 flex-shrink-0" />
+                <span className="font-medium">Client Chat</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* CASE WORKSPACE */}
+          <div>
+            <p className="text-blue-300/70 text-[10px] font-bold uppercase tracking-widest px-2 mb-1.5 select-none">CASE WORKSPACE</p>
+            <div className="space-y-0.5">
+              {NAV_TABS.map(item => {
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => { setTab(item.id); setSidebarOpen(false); }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left transition-all duration-150
+                      ${active
+                        ? 'bg-blue-700 text-white shadow-sm'
+                        : 'text-blue-200 hover:bg-blue-900 hover:text-white'
+                      }`}
+                  >
+                    <Icon d={item.icon} className="w-4 h-4 flex-shrink-0" />
+                    <span className="font-medium flex-1">{item.label}</span>
+                    {active && <span className="w-1.5 h-1.5 bg-white/70 rounded-full" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </nav>
 
-        {/* Logout */}
-        <div className="p-4 border-t border-white/10">
-          <button onClick={handleLogout}
-            className="w-full flex items-center space-x-2 px-4 py-3 bg-red-600/20 hover:bg-red-600/40 text-red-200 rounded-xl transition-colors font-medium">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-            </svg>
-            <span>Logout</span>
+        {/* Footer */}
+        <div className="px-3 pb-4 pt-3 border-t border-white/10 flex-shrink-0 space-y-2">
+          {user?.barCouncilId && (
+            <div className="px-3 py-2.5 bg-blue-900 rounded-xl">
+              <p className="text-blue-300/70 text-[10px] font-bold uppercase tracking-wider">Bar Council ID</p>
+              <p className="text-blue-100 text-xs font-mono mt-0.5">{user.barCouncilId}</p>
+            </div>
+          )}
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors"
+          >
+            <Icon d={P.logout} className="w-4 h-4" />
+            <span className="font-medium">Sign Out</span>
           </button>
         </div>
       </aside>
 
       {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* ── Main content ─────────────────────────────────────────────────────── */}
-      <main className="flex-1 lg:ml-72 min-w-0">
+      <main className="flex-1 lg:ml-64 min-w-0">
         {/* Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm px-6 py-4 flex items-center justify-between">
           <div className="flex items-center space-x-4">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-blue-50">
-              <svg className="w-6 h-6 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-gray-100 transition-colors">
+              <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>

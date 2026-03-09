@@ -16,12 +16,12 @@ export interface ICourtAvailability extends Document {
 
 const CourtAvailabilitySchema = new Schema<ICourtAvailability>(
   {
-    date: { type: Date, required: true, index: true },
-    court_name: { type: String, required: true, trim: true },
-    court_room: { type: String, required: true, trim: true },
-    slot_start: { type: String, required: true },     // "HH:MM"
-    slot_end: { type: String, required: true },       // computed
-    duration_hours: { type: Number, default: 2, min: 1, max: 8 },
+    date: { type: Date, required: [true, 'Date is required'], index: true },
+    court_name: { type: String, required: [true, 'Court name is required'], trim: true, maxlength: [150, 'Court name must not exceed 150 characters'] },
+    court_room: { type: String, required: [true, 'Court room is required'], trim: true, maxlength: [100, 'Court room must not exceed 100 characters'] },
+    slot_start: { type: String, required: [true, 'Slot start time is required'], match: [/^\d{2}:\d{2}$/, 'Slot start must be in HH:MM format'] },
+    slot_end: { type: String, required: [true, 'Slot end time is required'], match: [/^\d{2}:\d{2}$/, 'Slot end must be in HH:MM format'] },
+    duration_hours: { type: Number, default: 2, min: [0.5, 'Duration must be at least 0.5 hours'], max: [8, 'Duration must not exceed 8 hours'] },
     is_available: { type: Boolean, default: true, index: true },
     booked_schedule_id: {
       type: Schema.Types.ObjectId,

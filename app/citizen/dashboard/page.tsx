@@ -124,8 +124,71 @@ export default function CitizenDashboard() {
 
   /* Profile */
   const [profileForm, setProfileForm]       = useState({ name: '', email: '', phone: '', nic: '' });
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileMsg, setProfileMsg]         = useState({ type: '', text: '' });
+
+  /* Password reset (OTP flow) */
+  type PwStep = 'idle' | 'form' | 'otp' | 'done';
+  const [pwStep,          setPwStep]          = useState<PwStep>('idle');
+  const [pwNewPass,       setPwNewPass]       = useState('');
+  const [pwConfirmPass,   setPwConfirmPass]   = useState('');
+  const [pwOtp,           setPwOtp]           = useState('');
+  const [pwEmailHint,     setPwEmailHint]     = useState('');
+  const [pwBusy,          setPwBusy]          = useState(false);
+  const [pwMsg,           setPwMsg]           = useState('');
+  const [pwErr,           setPwErr]           = useState('');
+
+  const resetPwFlow = () => {
+    setPwStep('idle'); setPwNewPass(''); setPwConfirmPass('');
+    setPwOtp(''); setPwEmailHint(''); setPwMsg(''); setPwErr('');
+  };
+
+  const validatePw = (pw: string): string | null => {
+    if (!pw) return 'Password is required.';
+    if (pw.length < 8) return 'Password must be at least 8 characters.';
+    if (pw.length > 128) return 'Password must not exceed 128 characters.';
+    if (!/[A-Z]/.test(pw)) return 'Must contain at least one uppercase letter.';
+    if (!/[a-z]/.test(pw)) return 'Must contain at least one lowercase letter.';
+    if (!/[0-9]/.test(pw)) return 'Must contain at least one number.';
+    if (!/[^A-Za-z0-9]/.test(pw)) return 'Must contain at least one special character (e.g. @, #, !).';
+    return null;
+  };
+
+  const sendPwOtp = async () => {
+    if (!pwNewPass || !pwConfirmPass) { setPwErr('Please enter and confirm your new password.'); return; }
+    const pwCheck = validatePw(pwNewPass);
+    if (pwCheck) { setPwErr(pwCheck); return; }
+    if (pwNewPass !== pwConfirmPass)   { setPwErr('Passwords do not match.'); return; }
+    setPwErr(''); setPwBusy(true);
+    try {
+      const res = await fetch('/api/auth/reset-password-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'send' }),
+      });
+      const d = await res.json();
+      if (!d.success) { setPwErr(d.message || 'Failed to send OTP.'); return; }
+      setPwEmailHint(d.email_hint || '');
+      setPwMsg(d.message);
+      setPwStep('otp');
+    } catch { setPwErr('Network error. Please try again.'); }
+    finally { setPwBusy(false); }
+  };
+
+  const verifyPwOtp = async () => {
+    if (!/^\d{6}$/.test(pwOtp.trim())) { setPwErr('OTP must be exactly 6 digits.'); return; }
+    setPwErr(''); setPwBusy(true);
+    try {
+      const res = await fetch('/api/auth/reset-password-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'verify', otp: pwOtp.trim(), newPassword: pwNewPass }),
+      });
+      const d = await res.json();
+      if (!d.success) { setPwErr(d.message || 'Invalid OTP.'); return; }
+      setPwMsg('Password updated successfully!');
+      setPwStep('done');
+    } catch { setPwErr('Network error. Please try again.'); }
+    finally { setPwBusy(false); }
+  };
 
   /* Search */
   const [vaultSearch, setVaultSearch]       = useState('');
@@ -195,6 +258,19 @@ export default function CitizenDashboard() {
     if (['overview', 'fines', 'documents', 'payments'].includes(tab)) fetchVaults();
     if (tab === 'court') fetchCourtSlots();
     if (tab === 'lawyer') { fetchVaults(); fetchLawyers(); }
+    if (tab === 'profile') {
+      // Fetch fresh profile from DB so email + phone are always current
+      fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.json())
+        .then(d => {
+          if (d.success && d.user) {
+            setUser(d.user);
+            setProfileForm({ name: d.user.name || '', email: d.user.email || '', phone: d.user.phone || '', nic: d.user.nic || '' });
+            localStorage.setItem('user', JSON.stringify(d.user));
+          }
+        })
+        .catch(() => {});
+    }
   }, [tab, token, fetchVaults, fetchCourtSlots, fetchLawyers]);
 
   /* Actions */
@@ -335,20 +411,6 @@ export default function CitizenDashboard() {
     finally { setPayLoading(false); }
   };
 
-  const submitProfile = async () => {
-    setProfileLoading(true); setProfileMsg({ type: '', text: '' });
-    try {
-      const res = await fetch('/api/auth/me', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(profileForm),
-      });
-      const d = await res.json();
-      if (d.success) setProfileMsg({ type: 'success', text: 'Profile updated.' });
-      else setProfileMsg({ type: 'error', text: d.message || 'Update failed.' });
-    } catch { setProfileMsg({ type: 'error', text: 'Network error.' }); }
-    finally { setProfileLoading(false); }
-  };
 
   /* Helpers */
   const vaultStatusCfg = (s: string) => {
@@ -902,7 +964,7 @@ export default function CitizenDashboard() {
                       className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 bg-white">
                       <option value="">Choose a case...</option>
                       {vaults.map((v: any) => (
-                        <option key={v.vault_id} value={v.vault_id}>{v.vault_id} — {v.fine_id?.violation_name || 'Fine'}</option>
+                        <option key={v.vault_id} value={v.vault_id}>{v.vault_id} - {v.fine_id?.violation_name || 'Fine'}</option>
                       ))}
                     </select>
                   </div>
@@ -913,7 +975,7 @@ export default function CitizenDashboard() {
                       <option value="">Choose a slot...</option>
                       {courtSlots.map((s: any) => (
                         <option key={s._id} value={s._id}>
-                          {new Date(s.date).toLocaleDateString('en-LK', { weekday: 'short', month: 'short', day: 'numeric' })} {s.slot_start}–{s.slot_end} · {s.court_name} ({s.court_room})
+                          {new Date(s.date).toLocaleDateString('en-LK', { weekday: 'short', month: 'short', day: 'numeric' })} {s.slot_start}-{s.slot_end} · {s.court_name} ({s.court_room})
                         </option>
                       ))}
                     </select>
@@ -946,13 +1008,13 @@ export default function CitizenDashboard() {
                     {courtSlots.map((s: any) => (
                       <div key={s._id} className="px-5 py-3.5 flex items-center justify-between hover:bg-blue-50/50 transition-colors">
                         <div>
-                          <p className="font-semibold text-sm text-gray-900">{s.court_name} — {s.court_room}</p>
+                          <p className="font-semibold text-sm text-gray-900">{s.court_name} - {s.court_room}</p>
                           <p className="text-xs text-gray-500 mt-0.5">
                             {new Date(s.date).toLocaleDateString('en-LK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                           </p>
                         </div>
                         <span className="text-sm font-bold text-blue-700 bg-blue-50 px-3 py-1 rounded-lg">
-                          {s.slot_start} – {s.slot_end}
+                          {s.slot_start} - {s.slot_end}
                         </span>
                       </div>
                     ))}
@@ -988,7 +1050,7 @@ export default function CitizenDashboard() {
             </div>
           )}
 
-          {/* ═══ MY LAWYER ══════════════════════════════════════════════ */}
+          {/*MY LAWYER */}
           {tab === 'lawyer' && (
             <div className="space-y-4">
               {vaults.filter(hasLawyer).length > 0 && (
@@ -1139,7 +1201,7 @@ export default function CitizenDashboard() {
             </div>
           )}
 
-          {/* ═══ DOCUMENTS ══════════════════════════════════════════════ */}
+          {/*  DOCUMENTS  */}
           {tab === 'documents' && (
             <div className="space-y-4">
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -1181,7 +1243,7 @@ export default function CitizenDashboard() {
             </div>
           )}
 
-          {/* ═══ PAYMENTS ═══════════════════════════════════════════════ */}
+          {/*  PAYMENTS  */}
           {tab === 'payments' && (
             <div className="space-y-4">
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -1253,9 +1315,11 @@ export default function CitizenDashboard() {
 
           {/* ═══ PROFILE ════════════════════════════════════════════════ */}
           {tab === 'profile' && (
-            <div className="max-w-2xl mx-auto">
+            <div className="max-w-2xl mx-auto space-y-5">
+
+              {/* ── Account Information (read-only) ─────────────────────── */}
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div className="flex items-center gap-4 mb-6 pb-6 border-b border-gray-100">
+                <div className="flex items-center gap-4 mb-6 pb-5 border-b border-gray-100">
                   <div className="w-14 h-14 bg-blue-700 rounded-xl flex items-center justify-center text-white font-black text-2xl shadow">
                     {user?.name?.charAt(0)?.toUpperCase() || 'C'}
                   </div>
@@ -1266,33 +1330,114 @@ export default function CitizenDashboard() {
                   </div>
                 </div>
 
-                {profileMsg.text && <div className="mb-5"><Alert type={profileMsg.type} text={profileMsg.text} /></div>}
+                <p className="text-xs text-gray-400 mb-4">Account details are managed by the system and cannot be changed.</p>
 
-                <h3 className="font-bold text-gray-900 mb-4">Edit Profile</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {[
-                    { key: 'name',  label: 'Full Name' },
-                    { key: 'email', label: 'Email' },
-                    { key: 'phone', label: 'Phone' },
-                    { key: 'nic',   label: 'NIC' },
+                    { label: 'Full Name',  value: profileForm.name,  mono: false },
+                    { label: 'NIC Number', value: profileForm.nic,   mono: true  },
+                    { label: 'Email',      value: profileForm.email, mono: false },
+                    { label: 'Phone',      value: profileForm.phone, mono: false },
                   ].map(f => (
-                    <div key={f.key}>
-                      <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">{f.label}</label>
-                      <input
-                        type="text"
-                        value={(profileForm as any)[f.key]}
-                        onChange={e => setProfileForm(prev => ({ ...prev, [f.key]: e.target.value }))}
-                        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-500/20"
-                      />
+                    <div key={f.label}>
+                      <label className="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wider">{f.label}</label>
+                      <div className={`flex items-center justify-between px-3 py-2.5 bg-gray-100 rounded-lg text-sm ${f.mono ? 'font-mono text-gray-600' : 'text-gray-700 font-medium'}`}>
+                        <span className="truncate">{f.value || <span className="text-gray-400 italic font-normal">Not set</span>}</span>
+                        <span className="ml-2 flex-shrink-0 text-xs bg-gray-200 text-gray-400 px-1.5 py-0.5 rounded-full">locked</span>
+                      </div>
                     </div>
                   ))}
                 </div>
-                <button onClick={submitProfile} disabled={profileLoading}
-                  className="mt-5 flex items-center gap-2 px-6 py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white font-bold rounded-lg text-sm transition-colors">
-                  {profileLoading && <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
-                  Save Changes
-                </button>
               </div>
+
+              {/* ── Change Password (OTP flow) ────────────────────────────── */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <div className="flex items-center justify-between mb-1">
+                  <h3 className="font-bold text-gray-900">Change Password</h3>
+                  {pwStep !== 'idle' && pwStep !== 'done' && (
+                    <button onClick={resetPwFlow} className="text-xs text-gray-400 hover:text-gray-600">Cancel</button>
+                  )}
+                </div>
+                <p className="text-xs text-gray-400 mb-5">A one-time code will be sent to your registered email to confirm the change.</p>
+
+                {/* idle */}
+                {pwStep === 'idle' && (
+                  <button onClick={() => { setPwStep('form'); setPwErr(''); }}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold rounded-lg transition-colors">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                    </svg>
+                    Change Password
+                  </button>
+                )}
+
+                {/* step: enter new password */}
+                {pwStep === 'form' && (
+                  <div className="space-y-4">
+                    {pwErr && <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{pwErr}</p>}
+                    <div>
+                      <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">New Password</label>
+                      <input type="password" value={pwNewPass} onChange={e => setPwNewPass(e.target.value)}
+                        placeholder="Minimum 8 characters"
+                        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-500/20" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Confirm New Password</label>
+                      <input type="password" value={pwConfirmPass} onChange={e => setPwConfirmPass(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-500/20" />
+                    </div>
+                    <button onClick={sendPwOtp} disabled={pwBusy}
+                      className="w-full py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-colors">
+                      {pwBusy ? 'Sending OTP…' : 'Send OTP to Email'}
+                    </button>
+                  </div>
+                )}
+
+                {/* step: enter OTP */}
+                {pwStep === 'otp' && (
+                  <div className="space-y-4">
+                    <div className="flex items-start gap-3 bg-blue-50 rounded-lg px-4 py-3">
+                      <svg className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                      </svg>
+                      <p className="text-sm text-blue-800">{pwMsg || `OTP sent to ${pwEmailHint}`}. Enter it below within 5 minutes.</p>
+                    </div>
+                    {pwErr && <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{pwErr}</p>}
+                    <div>
+                      <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">One-Time Password</label>
+                      <input type="text" inputMode="numeric" maxLength={6}
+                        value={pwOtp} onChange={e => setPwOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="6-digit OTP"
+                        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm font-mono tracking-widest focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-500/20" />
+                    </div>
+                    <button onClick={verifyPwOtp} disabled={pwBusy || pwOtp.length < 6}
+                      className="w-full py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-colors">
+                      {pwBusy ? 'Verifying…' : 'Verify & Update Password'}
+                    </button>
+                    <p className="text-center text-xs text-gray-400">
+                      Didn&apos;t receive it?{' '}
+                      <button onClick={() => { setPwStep('form'); setPwOtp(''); setPwErr(''); }}
+                        className="text-blue-600 font-semibold hover:underline">Resend OTP</button>
+                    </p>
+                  </div>
+                )}
+
+                {/* done */}
+                {pwStep === 'done' && (
+                  <div className="text-center py-4 space-y-3">
+                    <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                      <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                      </svg>
+                    </div>
+                    <p className="font-bold text-green-700">Password updated successfully!</p>
+                    <p className="text-xs text-gray-400">Use your new password the next time you log in.</p>
+                    <button onClick={resetPwFlow} className="text-sm text-blue-600 font-semibold hover:underline">Close</button>
+                  </div>
+                )}
+              </div>
+
             </div>
           )}
 

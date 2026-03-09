@@ -4,6 +4,7 @@ import User from '@/models/User';
 import Fine from '@/models/Fine';
 import DutyAssignment from '@/models/DutyAssignment';
 import { verifyToken } from '@/lib/auth';
+import { sanitizeStr, validateLatLng, validateText } from '@/lib/validate';
 
 // GET all duty assignments
 export async function GET(req: NextRequest) {
@@ -62,11 +63,20 @@ export async function POST(req: NextRequest) {
       duty_end_time,
     } = body;
 
-    if (!officer_id || !duty_location || !duty_start_time || !duty_end_time) {
-      return NextResponse.json(
-        { error: 'Missing required fields' },
-        { status: 400 }
-      );
+    const duty_location_clean   = sanitizeStr(duty_location ?? '');
+    const duty_start_time_clean = sanitizeStr(duty_start_time ?? '');
+    const duty_end_time_clean   = sanitizeStr(duty_end_time ?? '');
+
+    if (!officer_id || !duty_location_clean || !duty_start_time_clean || !duty_end_time_clean) {
+      return NextResponse.json({ error: 'Officer, duty location, start time, and end time are required.' }, { status: 400 });
+    }
+
+    const locErr = validateText(duty_location_clean, 'Duty location', { min: 3, max: 300 });
+    if (locErr) return NextResponse.json({ error: locErr }, { status: 400 });
+
+    if (latitude !== undefined && longitude !== undefined) {
+      const llErr = validateLatLng(latitude, longitude);
+      if (llErr) return NextResponse.json({ error: llErr }, { status: 400 });
     }
 
     await connectDB();
@@ -77,17 +87,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Officer not found' }, { status: 404 });
     }
 
+    // Parse and validate dates
+    const startDate = new Date(duty_start_time_clean);
+    const endDate   = new Date(duty_end_time_clean);
+
+    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+      return NextResponse.json({ error: 'Invalid date format for start or end time.' }, { status: 400 });
+    }
+    if (startDate >= endDate) {
+      return NextResponse.json({ error: 'Duty start time must be before end time.' }, { status: 400 });
+    }
+
     // Count fines in the area (using location_address for now)
-    const finesInArea = await Fine.countDocuments({
-      location_address: duty_location,
-    });
+    const finesInArea = await Fine.countDocuments({ location_address: duty_location_clean });
 
     // Determine if it's a high-risk area (more than 5 fines)
     const isHighRiskArea = finesInArea > 5;
-
-    // Format dates for display
-    const startDate = new Date(duty_start_time);
-    const endDate = new Date(duty_end_time);
 
     // Create SMS message
     const dutyStartFormatted = startDate.toLocaleString('en-US', {
@@ -106,7 +121,7 @@ export async function POST(req: NextRequest) {
       minute: '2-digit',
     });
 
-    const smsMessage = `DUTY ASSIGNMENT:\nLocation: ${duty_location}\nStart: ${dutyStartFormatted}\nEnd: ${dutyEndFormatted}${
+    const smsMessage = `DUTY ASSIGNMENT:\nLocation: ${duty_location_clean}\nStart: ${dutyStartFormatted}\nEnd: ${dutyEndFormatted}${
       isHighRiskArea ? `\nHIGH-RISK AREA (${finesInArea} fines recorded)` : ''
     }`;
 
@@ -115,7 +130,7 @@ export async function POST(req: NextRequest) {
       officer_id,
       officer_name: officer.name,
       officer_phone: officer.phone,
-      duty_location,
+      duty_location: duty_location_clean,
       latitude,
       longitude,
       duty_start_time: startDate,

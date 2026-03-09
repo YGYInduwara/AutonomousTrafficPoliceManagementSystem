@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import CourtAvailability from '@/models/CourtAvailability';
 import { verifyToken } from '@/lib/auth';
+import { sanitizeStr, validateHHMM, validateText } from '@/lib/validate';
 import mongoose from 'mongoose';
 
 // Compute slot_end from start + duration
@@ -70,29 +71,44 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Only court staff can create availability slots' }, { status: 403 });
 
     const body = await request.json();
-    const { date, court_name, court_room, slot_start, duration_hours = 2 } = body;
+    const court_name   = sanitizeStr(body.court_name ?? '');
+    const court_room   = sanitizeStr(body.court_room ?? '');
+    const slot_start   = sanitizeStr(body.slot_start ?? '');
+    const date         = sanitizeStr(body.date ?? '');
+    const duration_hours = Number(body.duration_hours ?? 2);
 
     if (!date || !court_name || !court_room || !slot_start)
-      return NextResponse.json({ success: false, message: 'date, court_name, court_room, slot_start are required' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'date, court_name, court_room, slot_start are required.' }, { status: 400 });
 
-    // Validate time format HH:MM
-    if (!/^\d{2}:\d{2}$/.test(slot_start))
-      return NextResponse.json({ success: false, message: 'slot_start must be HH:MM format' }, { status: 400 });
+    const timeErr = validateHHMM(slot_start);
+    if (timeErr) return NextResponse.json({ success: false, message: timeErr }, { status: 400 });
+
+    const courtNameErr = validateText(court_name, 'Court name', { min: 2, max: 150 });
+    if (courtNameErr) return NextResponse.json({ success: false, message: courtNameErr }, { status: 400 });
+
+    const courtRoomErr = validateText(court_room, 'Court room', { min: 1, max: 100 });
+    if (courtRoomErr) return NextResponse.json({ success: false, message: courtRoomErr }, { status: 400 });
+
+    if (isNaN(duration_hours) || duration_hours < 0.5 || duration_hours > 8)
+      return NextResponse.json({ success: false, message: 'Duration must be between 0.5 and 8 hours.' }, { status: 400 });
 
     const slotDate = new Date(date);
+    if (isNaN(slotDate.getTime()))
+      return NextResponse.json({ success: false, message: 'Invalid date format.' }, { status: 400 });
+
     slotDate.setHours(0, 0, 0, 0);
     if (slotDate < new Date(new Date().setHours(0, 0, 0, 0)))
-      return NextResponse.json({ success: false, message: 'Slot date must be today or in the future' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Slot date must be today or in the future.' }, { status: 400 });
 
-    const slot_end = computeSlotEnd(slot_start, Number(duration_hours));
+    const slot_end = computeSlotEnd(slot_start, duration_hours);
 
     const slot = await CourtAvailability.create({
       date: slotDate,
-      court_name: court_name.trim(),
-      court_room: court_room.trim(),
+      court_name,
+      court_room,
       slot_start,
       slot_end,
-      duration_hours: Number(duration_hours),
+      duration_hours,
       is_available: true,
       created_by: new mongoose.Types.ObjectId(decoded.userId),
     });

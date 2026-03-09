@@ -61,7 +61,7 @@ export default function LoginPage() {
           redirectUrl = '/citizen/dashboard';
           break;
         case 'lawyer':
-          redirectUrl = '/lawyer/marketplace';
+          redirectUrl = '/lawyer/dashboard';
           break;
         default:
           redirectUrl = '/user/dashboard';

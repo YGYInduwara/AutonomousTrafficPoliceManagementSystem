@@ -31,9 +31,9 @@ const CommentSchema = new Schema<IComment>(
       required: true,
       index: true,
     },
-    author_role: { type: String, required: true },
-    author_name: { type: String, required: true },
-    content: { type: String, required: true, trim: true },
+    author_role: { type: String, required: true, maxlength: [50, 'Author role must not exceed 50 characters'] },
+    author_name: { type: String, required: true, trim: true, maxlength: [100, 'Author name must not exceed 100 characters'] },
+    content: { type: String, required: true, trim: true, minlength: [1, 'Comment cannot be empty'], maxlength: [2000, 'Comment must not exceed 2000 characters'] },
     edited: { type: Boolean, default: false },
   },
   { timestamps: true }

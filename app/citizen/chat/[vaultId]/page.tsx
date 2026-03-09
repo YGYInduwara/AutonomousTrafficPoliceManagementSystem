@@ -140,7 +140,7 @@ export default function CitizenChatPage() {
   }, [input]);
 
   // ── Split messages into two panels ───────────────────────────────────────
-  // User messages that immediately precede an AI message are AI-thread messages
+  // User messages that immediately precede an AI message are AI thread messages
   const { lawyerMessages, aiMessages } = useMemo(() => {
     const aiThreadIds = new Set<string>();
     for (let i = 0; i < messages.length - 1; i++) {

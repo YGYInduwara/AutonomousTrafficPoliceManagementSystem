@@ -52,16 +52,22 @@ const ComplaintSchema = new Schema<IComplaint>(
     },
     subject: {
       type: String,
-      required: true,
+      required: [true, 'Subject is required'],
       trim: true,
+      minlength: [5, 'Subject must be at least 5 characters'],
+      maxlength: [200, 'Subject must not exceed 200 characters'],
     },
     description: {
       type: String,
-      required: true,
+      required: [true, 'Description is required'],
+      trim: true,
+      minlength: [50, 'Description must be at least 50 characters'],
+      maxlength: [5000, 'Description must not exceed 5000 characters'],
     },
     supporting_evidence: [
       {
         type: String,
+        maxlength: [500, 'Evidence URL must not exceed 500 characters'],
       },
     ],
     status: {

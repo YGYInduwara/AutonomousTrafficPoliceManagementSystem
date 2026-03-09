@@ -215,6 +215,25 @@ export default function LawyerDashboard() {
     } catch { /* silent */ } finally { setNotifsLoading(false); }
   }, [token]);
 
+  /* Hydrate user with fresh DB fields (phone, specialization, barCouncilId) */
+  useEffect(() => {
+    if (!token) return;
+    fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.json())
+      .then(d => {
+        if (d.success && d.user) {
+          const u = d.user;
+          setUser((prev: any) => ({
+            ...prev,
+            phone:          u.phone          || prev?.phone          || '',
+            specialization: u.specialization || prev?.specialization || '',
+            barCouncilId:   u.barCouncilId   || prev?.barCouncilId   || '',
+          }));
+        }
+      })
+      .catch(() => { /* silent */ });
+  }, [token]);
+
   useEffect(() => {
     if (!token) return;
     fetchVaults();
@@ -224,6 +243,25 @@ export default function LawyerDashboard() {
   useEffect(() => {
     if (tab === 'marketplace') fetchMarketplace();
   }, [tab, fetchMarketplace]);
+
+  useEffect(() => {
+    if (tab !== 'profile' || !token) return;
+    fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.json())
+      .then(d => {
+        if (d.success && d.user) {
+          const u = d.user;
+          setProfileForm({
+            name:           u.name           || '',
+            email:          u.email          || '',
+            phone:          u.phone          || '',
+            specialization: u.specialization || '',
+            barCouncilId:   u.barCouncilId   || '',
+          });
+        }
+      })
+      .catch(() => { /* silent */ });
+  }, [tab, token]);
 
   /* Actions */
   const handleLogout = () => {
@@ -257,14 +295,26 @@ export default function LawyerDashboard() {
     setProfileLoading(true);
     setProfileMsg({ type: '', text: '' });
     try {
-      const res = await fetch('/api/auth/me', {
+      const res = await fetch('/api/user/profile', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(profileForm),
+        body: JSON.stringify({
+          phone:          profileForm.phone,
+          specialization: profileForm.specialization,
+        }),
       });
       const d = await res.json();
-      if (d.success) setProfileMsg({ type: 'success', text: 'Profile updated successfully.' });
-      else setProfileMsg({ type: 'error', text: d.message || 'Update failed.' });
+      if (d.user || d.message === 'Profile updated successfully') {
+        setProfileMsg({ type: 'success', text: 'Profile updated successfully.' });
+        // Sync sidebar user state with new values
+        setUser((prev: any) => ({
+          ...prev,
+          phone:          profileForm.phone,
+          specialization: profileForm.specialization,
+        }));
+      } else {
+        setProfileMsg({ type: 'error', text: d.message || 'Update failed.' });
+      }
     } catch { setProfileMsg({ type: 'error', text: 'Network error.' }); }
     finally { setProfileLoading(false); }
   };
@@ -1262,14 +1312,29 @@ export default function LawyerDashboard() {
                   </div>
                 )}
 
-                <h3 className="font-bold text-gray-900 mb-4">Edit Profile</h3>
+                <h3 className="font-bold text-gray-900 mb-4">Profile Details</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Read-only: Full Name */}
                   {[
-                    { key: 'name',           label: 'Full Name',     type: 'text' },
-                    { key: 'email',          label: 'Email Address', type: 'email' },
+                    { key: 'name',         label: 'Full Name' },
+                    { key: 'email',        label: 'Email Address' },
+                    { key: 'barCouncilId', label: 'Bar Council ID' },
+                  ].map(f => (
+                    <div key={f.key}>
+                      <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
+                        {f.label}
+                        <span className="text-[10px] font-semibold bg-gray-100 text-gray-400 px-1.5 py-0.5 rounded-full normal-case tracking-normal">locked</span>
+                      </label>
+                      <div className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-600 select-none">
+                        {(profileForm as any)[f.key] || <span className="text-gray-300 italic">—</span>}
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Editable: Phone & Specialization */}
+                  {[
                     { key: 'phone',          label: 'Phone Number',  type: 'tel' },
                     { key: 'specialization', label: 'Specialization', type: 'text' },
-                    { key: 'barCouncilId',   label: 'Bar Council ID', type: 'text' },
                   ].map(f => (
                     <div key={f.key}>
                       <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">

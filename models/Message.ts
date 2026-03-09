@@ -32,8 +32,9 @@ const MessageSchema = new Schema<IMessage>(
     },
     content: {
       type: String,
-      required: true,
-      maxlength: 2000,
+      required: [true, 'Message content is required'],
+      minlength: [1, 'Message cannot be empty'],
+      maxlength: [2000, 'Message must not exceed 2000 characters'],
       trim: true,
     },
     message_type: {

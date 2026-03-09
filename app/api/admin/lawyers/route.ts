@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import User from '@/models/User';
 import { verifyToken } from '@/lib/auth';
 import bcrypt from 'bcryptjs';
+import { sanitizeStr, validateName, validateEmail, validatePassword, validatePhone, validateAmount, firstError } from '@/lib/validate';
 
 // GET /api/admin/lawyers — list all lawyers (admin only)
 export async function GET(request: NextRequest) {
@@ -55,37 +56,50 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { name, email, phone, password, barCouncilId, specialization, hourlyRate, rating } = body;
+    const name         = sanitizeStr(body.name ?? '');
+    const email        = sanitizeStr(body.email ?? '').toLowerCase();
+    const password: string = body.password ?? '';
+    const phone        = sanitizeStr(body.phone ?? '');
+    const barCouncilId = sanitizeStr(body.barCouncilId ?? '');
+    const specialization = sanitizeStr(body.specialization ?? '') || 'Traffic Law';
+    const hourlyRate   = body.hourlyRate;
+    const rating       = body.rating;
 
-    if (!name?.trim() || !email?.trim() || !password?.trim() || !barCouncilId?.trim()) {
-      return NextResponse.json(
-        { success: false, message: 'Name, email, password, and Bar Council ID are required' },
-        { status: 400 }
-      );
-    }
+    const err = firstError([
+      validateName(name),
+      validateEmail(email),
+      validatePassword(password),
+      phone ? validatePhone(phone) : null,
+      !barCouncilId ? 'Bar Council ID is required.' : null,
+      barCouncilId.length > 50 ? 'Bar Council ID must not exceed 50 characters.' : null,
+      hourlyRate !== undefined && hourlyRate !== '' ? validateAmount(hourlyRate, 'Hourly rate') : null,
+    ]);
+    if (err) return NextResponse.json({ success: false, message: err }, { status: 400 });
 
-    const existing = await User.findOne({ email: email.toLowerCase().trim() });
+    const existing = await User.findOne({ email });
     if (existing) {
       return NextResponse.json({ success: false, message: 'A user with this email already exists' }, { status: 409 });
     }
 
-    const existingBar = await User.findOne({ barCouncilId: barCouncilId.trim(), role: 'lawyer' });
+    const existingBar = await User.findOne({ barCouncilId, role: 'lawyer' });
     if (existingBar) {
       return NextResponse.json({ success: false, message: 'A lawyer with this Bar Council ID already exists' }, { status: 409 });
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
+    const ratingNum = rating ? Math.min(5, Math.max(0, Number(rating))) : 0;
+
     const lawyer = await User.create({
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
+      name,
+      email,
       password: hashedPassword,
-      phone: phone?.trim() || undefined,
+      phone: phone || undefined,
       role: 'lawyer',
-      barCouncilId: barCouncilId.trim(),
-      specialization: specialization?.trim() || 'Traffic Law',
+      barCouncilId,
+      specialization,
       hourlyRate: hourlyRate ? Number(hourlyRate) : undefined,
-      rating: rating ? Math.min(5, Math.max(0, Number(rating))) : 0,
+      rating: ratingNum,
       isVerified: true,
     });
 

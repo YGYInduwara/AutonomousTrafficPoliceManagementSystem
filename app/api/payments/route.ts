@@ -81,22 +81,35 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { vault_id, fine_id, amount, payment_method } = body;
+    const vault_id       = typeof body.vault_id === 'string' ? body.vault_id.trim() : '';
+    const fine_id        = typeof body.fine_id  === 'string' ? body.fine_id.trim()  : '';
+    const amount         = Number(body.amount);
+    const payment_method = typeof body.payment_method === 'string' ? body.payment_method.trim() : '';
 
     // Validation
-    if (!vault_id || !fine_id || !amount || !payment_method) {
+    if (!vault_id || !fine_id || !payment_method) {
       return NextResponse.json(
-        {
-          success: false,
-          message: 'Missing required fields: vault_id, fine_id, amount, payment_method',
-        },
+        { success: false, message: 'vault_id, fine_id, and payment_method are required.' },
+        { status: 400 }
+      );
+    }
+    if (isNaN(amount) || amount <= 0) {
+      return NextResponse.json(
+        { success: false, message: 'Amount must be a positive number.' },
+        { status: 400 }
+      );
+    }
+    if (amount > 10_000_000) {
+      return NextResponse.json(
+        { success: false, message: 'Amount exceeds maximum allowed value.' },
         { status: 400 }
       );
     }
 
-    if (!['card', 'bank_transfer', 'online', 'cash', 'wallet'].includes(payment_method)) {
+    const VALID_PAYMENT_METHODS = ['card', 'bank_transfer', 'online', 'cash', 'wallet'];
+    if (!VALID_PAYMENT_METHODS.includes(payment_method)) {
       return NextResponse.json(
-        { success: false, message: 'Invalid payment method' },
+        { success: false, message: `Invalid payment method. Allowed: ${VALID_PAYMENT_METHODS.join(', ')}` },
         { status: 400 }
       );
     }

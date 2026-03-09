@@ -56,26 +56,33 @@ const CourtScheduleSchema = new Schema<ICourtSchedule>(
     },
     court_name: {
       type: String,
-      required: true,
+      required: [true, 'Court name is required'],
+      trim: true,
+      maxlength: [150, 'Court name must not exceed 150 characters'],
     },
     court_room: {
       type: String,
       default: undefined,
+      trim: true,
+      maxlength: [100, 'Court room must not exceed 100 characters'],
     },
     case_number: {
       type: String,
-      required: true,
+      required: [true, 'Case number is required'],
       unique: true,
       index: true,
+      trim: true,
+      maxlength: [50, 'Case number must not exceed 50 characters'],
     },
     hearing_date: {
       type: Date,
-      required: true,
+      required: [true, 'Hearing date is required'],
       index: true,
     },
     hearing_time: {
       type: String,
-      required: true,
+      required: [true, 'Hearing time is required'],
+      match: [/^\d{2}:\d{2}$/, 'Hearing time must be in HH:MM format'],
     },
     hearing_type: {
       type: String,
@@ -102,14 +109,17 @@ const CourtScheduleSchema = new Schema<ICourtSchedule>(
     decline_reason: {
       type: String,
       default: undefined,
+      maxlength: [500, 'Decline reason must not exceed 500 characters'],
     },
     notes: {
       type: String,
       default: undefined,
+      maxlength: [1000, 'Notes must not exceed 1000 characters'],
     },
     adjournment_reason: {
       type: String,
       default: undefined,
+      maxlength: [500, 'Adjournment reason must not exceed 500 characters'],
     },
     next_hearing_date: {
       type: Date,

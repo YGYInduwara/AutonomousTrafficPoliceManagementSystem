@@ -106,14 +106,15 @@ export async function POST(
 
     const userId = new mongoose.Types.ObjectId(decoded.userId);
     const { vaultId } = await params;
-    const { content, message_type } = await request.json();
+    const body = await request.json();
+    const content: string = typeof body.content === 'string' ? body.content.trim() : '';
+    const message_type = body.message_type;
 
-    if (!content || !content.trim()) {
-      return NextResponse.json({ success: false, message: 'Message content is required' }, { status: 400 });
+    if (!content) {
+      return NextResponse.json({ success: false, message: 'Message content is required.' }, { status: 400 });
     }
-
     if (content.length > 2000) {
-      return NextResponse.json({ success: false, message: 'Message too long (max 2000 characters)' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Message must not exceed 2000 characters.' }, { status: 400 });
     }
 
     // Verify vault access
