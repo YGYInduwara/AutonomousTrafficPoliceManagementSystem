@@ -10,6 +10,13 @@ export interface IUser extends Document {
   role: 'user' | 'police' | 'admin' | 'court_staff' | 'judge' | 'lawyer';
   officerId?: string;
   department?: string;
+  branch?: string;
+  bank_account?: {
+    bank_name: string;
+    account_number: string;
+    account_holder: string;
+    branch: string;
+  };
   courtId?: string;
   barCouncilId?: string;
   specialization?: string;
@@ -70,6 +77,17 @@ const UserSchema = new Schema<IUser>(
     department: {
       type: String,
       default: undefined,
+    },
+    branch: {
+      type: String,
+      default: undefined,
+      index: true,
+    },
+    bank_account: {
+      bank_name: { type: String, default: undefined },
+      account_number: { type: String, default: undefined },
+      account_holder: { type: String, default: undefined },
+      branch: { type: String, default: undefined },
     },
     courtId: {
       type: String,

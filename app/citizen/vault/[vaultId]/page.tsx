@@ -684,6 +684,35 @@ export default function CitizenVaultPage() {
                             </div>
                         </div>
 
+                        {/* Court Date Prompt — shown when case is escalated to court */}
+                        {vaultData.status === 'escalated_to_court' && (
+                            <div className="bg-white rounded-2xl shadow-sm border-2 border-orange-200 overflow-hidden">
+                                <div className="flex items-center gap-3 px-6 py-4 bg-orange-600">
+                                    <svg className="w-5 h-5 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                    </svg>
+                                    <div>
+                                        <p className="text-white font-bold text-sm">Court Hearing Required</p>
+                                        <p className="text-orange-100/80 text-xs">Your case has been escalated to court — pick your preferred hearing date</p>
+                                    </div>
+                                </div>
+                                <div className="px-6 py-5">
+                                    <p className="text-sm text-gray-600 mb-4">
+                                        Your challenge has been recorded. You must now select an available court date and time slot for your hearing.
+                                    </p>
+                                    <button
+                                        onClick={() => router.push('/citizen/court')}
+                                        className="w-full py-3 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl transition-all flex items-center justify-center space-x-2"
+                                    >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        </svg>
+                                        <span>Pick Court Hearing Date →</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
                         {/* Decision Buttons (only if pending) */}
                         {(!vaultData.citizen_decision || vaultData.citizen_decision === 'pending') && (
                             <div className="bg-white rounded-2xl shadow-sm p-6">
@@ -975,7 +1004,7 @@ export default function CitizenVaultPage() {
                             <p className="text-blue-800/60 mb-8">
                                 {decisionType === 'accept'
                                     ? 'Your acceptance has been recorded. You can now proceed to make the payment.'
-                                    : 'Your challenge has been submitted and the case has been escalated to court. You will be notified of the hearing date.'}
+                                    : 'Your challenge has been submitted and the case has been escalated to court. Please now pick your preferred court hearing date.'}
                             </p>
 
                             {decisionType === 'accept' && (
@@ -1006,15 +1035,15 @@ export default function CitizenVaultPage() {
                                     <ul className="text-sm text-orange-800 space-y-2">
                                         <li className="flex items-start space-x-2">
                                             <span className="w-5 h-5 bg-orange-200 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-orange-800 mt-0.5">1</span>
-                                            <span>Your case will be reviewed and assigned to a court</span>
+                                            <span>Your challenge evidence has been recorded and the case escalated to court</span>
                                         </li>
                                         <li className="flex items-start space-x-2">
-                                            <span className="w-5 h-5 bg-orange-200 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-orange-800 mt-0.5">2</span>
-                                            <span>You will receive a hearing date via SMS</span>
+                                            <span className="w-5 h-5 bg-orange-500 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-white mt-0.5">2</span>
+                                            <span className="font-semibold text-orange-900">Pick your preferred court hearing date using the button below</span>
                                         </li>
                                         <li className="flex items-start space-x-2">
                                             <span className="w-5 h-5 bg-orange-200 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-orange-800 mt-0.5">3</span>
-                                            <span>You may hire a lawyer through our marketplace</span>
+                                            <span>You may hire a lawyer through our marketplace to represent you</span>
                                         </li>
                                     </ul>
                                 </div>
@@ -1030,6 +1059,17 @@ export default function CitizenVaultPage() {
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                                         </svg>
                                         <span>Proceed to Payment</span>
+                                    </button>
+                                )}
+                                {decisionType === 'dispute' && (
+                                    <button
+                                        onClick={() => router.push('/citizen/court')}
+                                        className="w-full py-3 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl transition-all flex items-center justify-center space-x-2"
+                                    >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        </svg>
+                                        <span>Pick Court Hearing Date →</span>
                                     </button>
                                 )}
                                 <button

@@ -91,13 +91,11 @@ export async function GET(
 
     const citizenUnique = meaningful(citizenMsgs);
     const lawyerUnique  = meaningful(lawyerMsgs);
-    const aiUnique      = dedupe(aiMsgs);   // keep all AI messages, just dedupe
 
     // Build per-role text for Flask (unique messages only)
     const joinMsgs = (msgs: any[]) => msgs.map((m: any) => m.content).join('\n');
     const citizenText = joinMsgs(citizenUnique);
     const lawyerText  = joinMsgs(lawyerUnique);
-    const aiText      = joinMsgs(aiUnique);
 
     // Full numbered transcript for each role — deduplicated, filler removed
     const fullTranscript = (unique: any[], original: any[], label: string): string => {
@@ -134,11 +132,42 @@ export async function GET(
       return transcript;
     };
 
-    const [citizenSummary, lawyerSummary, aiSummary] = await Promise.all([
+    // ── AI section: programmatic summary — never use Flask for AI responses.
+    // Flan-T5 cannot reliably summarize AI messages; it reproduces greeting/off-topic text.
+    const AI_GREETING_PREFIX  = 'Hello! I am your AI Legal Assistant';
+    const AI_OFF_TOPIC_PREFIX = 'I am a traffic law AI assistant and only answer';
+    const isAiSystemMsg = (content: string): boolean =>
+      content.startsWith(AI_GREETING_PREFIX) || content.startsWith(AI_OFF_TOPIC_PREFIX);
+
+    const buildAiSummary = (allAiMsgs: any[]): string => {
+      if (allAiMsgs.length === 0) return 'No AI Legal Assistant messages in this conversation.';
+      const unique   = dedupe(allAiMsgs);
+      const legal    = unique.filter((m: any) => !isAiSystemMsg(m.content));
+      const offCount = allAiMsgs.filter((m: any) => isAiSystemMsg(m.content)).length;
+      if (legal.length === 0) {
+        return (
+          `The AI Legal Assistant replied to ${allAiMsgs.length} message(s), ` +
+          `but none were related to Sri Lankan traffic law topics.`
+        );
+      }
+      const lines: string[] = [
+        `Replied to ${allAiMsgs.length} message(s) — ${legal.length} legal response(s):`,
+      ];
+      legal.forEach((m: any, i: number) => {
+        const preview = m.content.length > 160 ? m.content.slice(0, 160) + '…' : m.content;
+        lines.push(`[${i + 1}] ${preview}`);
+      });
+      if (offCount > 0) {
+        lines.push(`\n${offCount} message(s) were outside traffic law scope and redirected.`);
+      }
+      return lines.join('\n\n');
+    };
+
+    const [citizenSummary, lawyerSummary] = await Promise.all([
       tryFlaskSummarize(citizenText, citizenUnique, citizenMsgs, 'citizen'),
       tryFlaskSummarize(lawyerText,  lawyerUnique,  lawyerMsgs,  'lawyer'),
-      tryFlaskSummarize(aiText,      aiUnique,      aiMsgs,      'AI Assistant'),
     ]);
+    const aiSummary = buildAiSummary(aiMsgs);
 
     return NextResponse.json({
       success: true,

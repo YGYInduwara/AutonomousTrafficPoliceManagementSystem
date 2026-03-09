@@ -9,6 +9,53 @@ import crypto from 'crypto';
 import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 
+// GET /api/vaults/[vaultId]/evidence — list all evidence files for a vault
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ vaultId: string }> }
+) {
+  try {
+    await connectDB();
+
+    const token = request.headers.get('authorization')?.replace('Bearer ', '');
+    if (!token) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+
+    const decoded = verifyToken(token);
+    if (!decoded) return NextResponse.json({ success: false, message: 'Invalid token' }, { status: 401 });
+
+    const { vaultId } = await params;
+
+    const query = mongoose.Types.ObjectId.isValid(vaultId)
+      ? { $or: [{ vault_id: vaultId }, { _id: vaultId }] }
+      : { vault_id: vaultId };
+
+    const vault = await Vault.findOne(query);
+    if (!vault) return NextResponse.json({ success: false, message: 'Vault not found' }, { status: 404 });
+
+    // RBAC: check access
+    const uid = decoded.userId.toString();
+    const hasAccess =
+      decoded.role === 'admin' ||
+      decoded.role === 'judge' ||
+      decoded.role === 'court_staff' ||
+      vault.officer_id?.toString() === uid ||
+      vault.citizen_id?.toString() === uid ||
+      vault.allowed_users?.some((u: any) => u.toString() === uid);
+
+    if (!hasAccess) return NextResponse.json({ success: false, message: 'Permission denied' }, { status: 403 });
+
+    const evidenceFiles = await EvidenceFile.find({ vault_id: vault._id })
+      .populate('uploaded_by', 'name role')
+      .sort({ uploaded_at: -1 })
+      .lean();
+
+    return NextResponse.json({ success: true, evidence: evidenceFiles }, { status: 200 });
+  } catch (error) {
+    console.error('GET /api/vaults/[vaultId]/evidence error:', error);
+    return NextResponse.json({ success: false, message: 'Failed to fetch evidence' }, { status: 500 });
+  }
+}
+
 // POST /api/vaults/[vaultId]/evidence — upload evidence file with SHA-256 hash
 export async function POST(
   request: NextRequest,

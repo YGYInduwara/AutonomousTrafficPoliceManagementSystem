@@ -342,7 +342,7 @@ export default function LawyerMarketplace() {
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
-              <span>Find Lawyer</span>
+              <span>Marketplace</span>
             </Link>
           </nav>
 
@@ -381,8 +381,10 @@ export default function LawyerMarketplace() {
                 </svg>
               </button>
               <div>
-                <h1 className="text-2xl font-bold text-blue-950">Lawyer Marketplace</h1>
-                <p className="text-sm text-blue-800/60">Find legal representation for your case</p>
+                <h1 className="text-2xl font-bold text-blue-950">My Marketplace Profile</h1>
+                <p className="text-sm text-blue-800/60">
+                  {user?.role === 'lawyer' ? 'Your public profile as seen by clients' : 'Browse and book a lawyer for your case'}
+                </p>
               </div>
             </div>
           </div>
@@ -390,6 +392,64 @@ export default function LawyerMarketplace() {
 
         {/* Content */}
         <div className="p-4 sm:p-6 lg:p-8">
+
+          {/* ── My Profile Banner (lawyer only) ── */}
+          {user?.role === 'lawyer' && (() => {
+            const me = lawyers.find(l => l._id === user?._id || l.name === user?.name);
+            if (!me) return null;
+            return (
+              <div className="bg-white rounded-2xl border-2 border-blue-950/20 overflow-hidden mb-8">
+                <div className="flex items-center gap-3 px-6 py-4 bg-blue-950">
+                  <svg className="w-5 h-5 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                  <div>
+                    <p className="text-white font-bold text-sm">Your Marketplace Profile</p>
+                    <p className="text-blue-200/70 text-xs">This is how you appear to clients browsing the marketplace</p>
+                  </div>
+                </div>
+                <div className="p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-start gap-6">
+                    {/* Avatar */}
+                    <div className="w-16 h-16 bg-blue-100 rounded-2xl flex items-center justify-center flex-shrink-0 text-2xl font-black text-blue-950">
+                      {me.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <h2 className="text-xl font-black text-blue-950">{me.name}</h2>
+                        <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded-full font-semibold">{me.experienceLevel}</span>
+                        <span className="bg-emerald-100 text-emerald-700 text-xs px-2 py-0.5 rounded-full font-semibold">{me.specialization}</span>
+                      </div>
+                      <p className="text-sm text-gray-500 mb-3 font-mono">{me.barCouncilId}</p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="bg-yellow-50 rounded-xl p-3">
+                          <p className="text-xs text-gray-500 mb-1">Rating</p>
+                          <div className="flex items-center gap-1">
+                            {renderStars(Math.round(me.rating))}
+                          </div>
+                          <p className="font-bold text-gray-800 text-sm mt-0.5">{me.rating.toFixed(1)} / 5.0</p>
+                        </div>
+                        <div className="bg-orange-50 rounded-xl p-3">
+                          <p className="text-xs text-gray-500 mb-1">Hourly Rate</p>
+                          <p className="font-bold text-orange-800 text-sm">LKR {me.hourlyRate?.toLocaleString()}</p>
+                        </div>
+                        <div className="bg-purple-50 rounded-xl p-3">
+                          <p className="text-xs text-gray-500 mb-1">Cases</p>
+                          <p className="font-bold text-purple-800 text-sm">{me.casesHandled} handled</p>
+                        </div>
+                        <div className="bg-blue-50 rounded-xl p-3">
+                          <p className="text-xs text-gray-500 mb-1">Contact</p>
+                          <p className="font-bold text-blue-800 text-xs truncate">{me.phone}</p>
+                          <p className="text-blue-600 text-xs truncate">{me.email}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Error Banner */}
           {error && (
             <div className="bg-red-50 border-2 border-red-200 rounded-xl p-4 mb-6 flex items-start space-x-3">

@@ -12,27 +12,28 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
 
-    const token = authHeader.substring(7);
-    const decoded = verifyToken(token);
+    const decoded = verifyToken(authHeader.substring(7));
     if (!decoded || !decoded.userId) {
       return NextResponse.json({ message: 'Invalid token' }, { status: 401 });
     }
 
-    const { name, phone, language_preference } = await req.json();
+    const body = await req.json();
 
-    if (!name || !name.trim()) {
-      return NextResponse.json({ message: 'Name is required' }, { status: 400 });
+    // name, email, and NIC are immutable after registration — only phone and language_preference are editable
+    const updateData: Record<string, unknown> = {};
+
+    if (body.phone !== undefined) updateData.phone = body.phone?.trim() || '';
+    if (body.language_preference && ['en', 'si', 'ta'].includes(body.language_preference)) {
+      updateData.language_preference = body.language_preference;
     }
 
-    const updateData: any = { name: name.trim() };
-    if (phone !== undefined) updateData.phone = phone.trim();
-    if (language_preference && ['en', 'si', 'ta'].includes(language_preference)) {
-      updateData.language_preference = language_preference;
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json({ message: 'No updatable fields provided' }, { status: 400 });
     }
 
     const updatedUser = await User.findByIdAndUpdate(
       decoded.userId,
-      updateData,
+      { $set: updateData },
       { new: true, select: '-password' }
     );
 
@@ -42,7 +43,7 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({ message: 'Profile updated successfully', user: updatedUser });
   } catch (error) {
-    console.error('Profile update error:', error);
+    console.error('User profile update error:', error);
     return NextResponse.json({ message: 'Failed to update profile' }, { status: 500 });
   }
 }

@@ -13,7 +13,6 @@ export default function CitizenProfile() {
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState<'success' | 'error' | ''>('');
   const [formData, setFormData] = useState({
-    name: '',
     phone: '',
     language_preference: 'en',
   });
@@ -35,7 +34,6 @@ export default function CitizenProfile() {
       }
       setUser(parsedUser);
       setFormData({
-        name: parsedUser.name || '',
         phone: parsedUser.phone || '',
         language_preference: parsedUser.language_preference || 'en',
       });
@@ -77,7 +75,7 @@ export default function CitizenProfile() {
       const data = await res.json();
 
       if (res.ok) {
-        const updatedUser = { ...user, ...formData };
+        const updatedUser = { ...user, phone: formData.phone, language_preference: formData.language_preference };
         setUser(updatedUser);
         localStorage.setItem('user', JSON.stringify(updatedUser));
         setMessage('Profile updated successfully');
@@ -219,38 +217,30 @@ export default function CitizenProfile() {
           )}
 
           {/* Read-only info */}
-          <div className="bg-white rounded-2xl shadow-sm p-6 mb-6">
-            <h3 className="text-lg font-bold text-blue-950 mb-4">Account Information</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-semibold text-blue-800/60 mb-1">Email</label>
-                <div className="px-4 py-3 bg-blue-50 rounded-xl text-blue-950 font-medium">{user?.email || 'â€”'}</div>
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-blue-800/60 mb-1">NIC Number</label>
-                <div className="px-4 py-3 bg-blue-50 rounded-xl text-blue-950 font-medium font-mono">{user?.nic || 'â€”'}</div>
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-blue-800/60 mb-1">Role</label>
-                <div className="px-4 py-3 bg-blue-50 rounded-xl text-blue-950 font-medium capitalize">{user?.role || 'â€”'}</div>
-              </div>
+          <div className=”bg-white rounded-2xl shadow-sm p-6 mb-6”>
+            <h3 className=”text-lg font-bold text-blue-950 mb-1”>Account Information</h3>
+            <p className=”text-xs text-blue-800/40 mb-4”>These fields are locked and cannot be changed after registration</p>
+            <div className=”space-y-4”>
+              {[
+                { label: 'Full Name',   value: user?.name,  mono: false },
+                { label: 'Email',       value: user?.email, mono: false },
+                { label: 'NIC Number',  value: user?.nic,   mono: true  },
+              ].map(f => (
+                <div key={f.label}>
+                  <label className=”block text-sm font-semibold text-blue-800/60 mb-1”>{f.label}</label>
+                  <div className={`px-4 py-3 bg-gray-100 rounded-xl text-gray-500 flex items-center justify-between ${f.mono ? 'font-mono' : 'font-medium'}`}>
+                    <span>{f.value || '—'}</span>
+                    <span className=”ml-2 text-xs bg-gray-200 text-gray-400 px-2 py-0.5 rounded-full flex-shrink-0”>locked</span>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
           {/* Editable fields */}
-          <div className="bg-white rounded-2xl shadow-sm p-6">
-            <h3 className="text-lg font-bold text-blue-950 mb-4">Edit Profile</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-semibold text-blue-950 mb-1">Full Name</label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-4 py-3 bg-blue-50 border-0 rounded-xl text-blue-950 focus:ring-2 focus:ring-blue-950"
-                  placeholder="Your full name"
-                />
-              </div>
+          <div className=”bg-white rounded-2xl shadow-sm p-6”>
+            <h3 className=”text-lg font-bold text-blue-950 mb-4”>Edit Profile</h3>
+            <div className=”space-y-4”>
               <div>
                 <label className="block text-sm font-semibold text-blue-950 mb-1">Phone Number</label>
                 <input

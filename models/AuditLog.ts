@@ -3,7 +3,7 @@ import mongoose, { Schema, Document } from 'mongoose';
 export interface IAuditLog extends Document {
   user_id: mongoose.Types.ObjectId;
   action: 'create' | 'read' | 'update' | 'delete' | 'download' | 'upload' | 'login' | 'logout' | 'export' | 'share' | 'escalate';
-  resource_type: 'vault' | 'evidence' | 'fine' | 'payment' | 'court_schedule' | 'verdict' | 'complaint' | 'user';
+  resource_type: 'vault' | 'evidence' | 'fine' | 'payment' | 'court_schedule' | 'verdict' | 'complaint' | 'user' | 'otp_verification';
   resource_id: mongoose.Types.ObjectId;
   description: string;
   ip_address?: string;
@@ -30,7 +30,7 @@ const AuditLogSchema = new Schema<IAuditLog>(
     },
     resource_type: {
       type: String,
-      enum: ['vault', 'evidence', 'fine', 'payment', 'court_schedule', 'verdict', 'complaint', 'user'],
+      enum: ['vault', 'evidence', 'fine', 'payment', 'court_schedule', 'verdict', 'complaint', 'user', 'otp_verification'],
       required: true,
       index: true,
     },

@@ -8,14 +8,15 @@ import AuditLog from '@/models/AuditLog';
 import { generateToken, hashPassword } from '@/lib/auth';
 import mongoose from 'mongoose';
 import crypto from 'crypto';
+import nodemailer from 'nodemailer';
 
 // ---------------------------------------------------------------------------
 // In-memory OTP store
-// Key: "NIC:VAULT_ID"  Value: { otp, expiresAt, attempts, phone }
+// Key: "NIC:VAULT_ID"  Value: { otp, expiresAt, attempts, phone, email }
 // ---------------------------------------------------------------------------
 const otpStore = new Map<
   string,
-  { otp: string; expiresAt: number; attempts: number; phone: string }
+  { otp: string; expiresAt: number; attempts: number; phone: string; email: string }
 >();
 
 // Prevent duplicate cleanup intervals during Next.js hot-reload
@@ -83,6 +84,49 @@ async function sendOTPviaSMS(
   }
 }
 
+async function sendOTPviaEmail(
+  email: string,
+  otp: string,
+  vaultId: string,
+  driverName: string
+): Promise<boolean> {
+  const host = process.env.SMTP_HOST;
+  const port = parseInt(process.env.SMTP_PORT || '587', 10);
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const from = process.env.SMTP_FROM || user;
+
+  if (!host || !user || !pass) {
+    console.warn('[OTP] Email credentials not configured — skipping email delivery');
+    return false;
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+    await transporter.sendMail({
+      from: `"ATPMS" <${from}>`,
+      to: email,
+      subject: 'Your ATPMS Verification Code',
+      html: `
+        <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:8px;">
+          <h2 style="color:#1e40af;margin-top:0;">ATPMS Vault Verification</h2>
+          <p>Dear <strong>${driverName}</strong>,</p>
+          <p>Your one-time verification code for vault <strong>${vaultId}</strong> is:</p>
+          <div style="background:#f1f5f9;border-radius:6px;padding:16px 24px;text-align:center;margin:20px 0;">
+            <span style="font-size:36px;font-weight:700;letter-spacing:8px;color:#0f172a;">${otp}</span>
+          </div>
+          <p style="color:#64748b;font-size:14px;">This code expires in <strong>5 minutes</strong>. Do not share it with anyone.</p>
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;"/>
+          <p style="color:#94a3b8;font-size:12px;">Autonomous Traffic Police Management System (ATPMS)</p>
+        </div>`,
+    });
+    return true;
+  } catch (err) {
+    console.error('[OTP] Email send error:', err);
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/auth/otp
 // Actions: "generate" | "verify"
@@ -144,6 +188,14 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // Resolve email: prefer linked citizen account, fallback to auto-generated pattern
+      const linkedCitizen = vault.citizen_id
+        ? await User.findById(vault.citizen_id).select('email').lean()
+        : null;
+      const citizenEmail: string =
+        (linkedCitizen as any)?.email ||
+        `${fine.nic.toLowerCase().replace(/[^a-z0-9]/g, '')}@temp.atpms.lk`;
+
       // Generate & store
       const otp = generateOTP();
       otpStore.set(key, {
@@ -151,9 +203,13 @@ export async function POST(request: NextRequest) {
         expiresAt: Date.now() + 5 * 60 * 1000,
         attempts: 0,
         phone: fine.phone,
+        email: citizenEmail,
       });
 
-      const smsSent = await sendOTPviaSMS(fine.phone, otp, vault.vault_id);
+      const [smsSent, emailSent] = await Promise.all([
+        sendOTPviaSMS(fine.phone, otp, vault.vault_id),
+        sendOTPviaEmail(citizenEmail, otp, vault.vault_id, fine.driver_name),
+      ]);
 
       // Log OTP generation
       try {
@@ -162,17 +218,24 @@ export async function POST(request: NextRequest) {
           action: 'create',
           resource_type: 'otp_verification',
           resource_id: vault._id,
-          description: `OTP generated for vault ${vault.vault_id} - SMS ${smsSent ? 'sent' : 'pending'}`,
+          description: `OTP generated for vault ${vault.vault_id} - SMS ${smsSent ? 'sent' : 'pending'}, Email ${emailSent ? 'sent' : 'pending'}`,
         }).save();
       } catch (err) {
         console.error('[OTP] Audit log error:', err);
       }
 
+      const deliveryMsg =
+        smsSent && emailSent
+          ? 'OTP sent to your registered phone number and email address'
+          : smsSent
+          ? 'OTP sent to your registered phone number'
+          : emailSent
+          ? 'OTP sent to your registered email address'
+          : 'OTP generated (delivery pending)';
+
       return NextResponse.json({
         success: true,
-        message: smsSent
-          ? 'OTP sent to your registered phone number'
-          : 'OTP generated (SMS delivery pending)',
+        message: deliveryMsg,
         phone_hint: maskPhone(fine.phone),
         driver_name: fine.driver_name,
         vault_status: vault.status,

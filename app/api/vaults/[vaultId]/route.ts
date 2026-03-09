@@ -7,6 +7,8 @@ import User from '@/models/User';
 import Fine from '@/models/Fine';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
+import { unlink } from 'fs/promises';
+import path from 'path';
 
 // Ensure Mongoose models are registered for populate (prevents tree-shaking)
 void User;
@@ -315,5 +317,57 @@ export async function PATCH(
       },
       { status: 500 }
     );
+  }
+}
+
+// DELETE /api/vaults/[vaultId] — court_staff / admin only: delete vault + all evidence
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ vaultId: string }> }
+) {
+  try {
+    await connectDB();
+
+    const token = request.headers.get('authorization')?.replace('Bearer ', '');
+    if (!token) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+
+    const decoded = verifyToken(token);
+    if (!decoded || !['court_staff', 'admin'].includes(decoded.role)) {
+      return NextResponse.json({ success: false, message: 'Only court staff or admin can delete vaults' }, { status: 403 });
+    }
+
+    const { vaultId } = await params;
+    const query = mongoose.Types.ObjectId.isValid(vaultId)
+      ? { $or: [{ vault_id: vaultId }, { _id: vaultId }] }
+      : { vault_id: vaultId };
+
+    const vault = await Vault.findOne(query);
+    if (!vault) return NextResponse.json({ success: false, message: 'Vault not found' }, { status: 404 });
+
+    // Delete all evidence files from disk + DB
+    const evidenceFiles = await EvidenceFile.find({ vault_id: vault._id }).lean();
+    for (const ef of evidenceFiles) {
+      try {
+        const diskPath = path.join(process.cwd(), 'public', (ef as any).file_url);
+        await unlink(diskPath);
+      } catch { /* file may not exist on disk */ }
+    }
+    await EvidenceFile.deleteMany({ vault_id: vault._id });
+
+    // Audit before deletion
+    await new AuditLog({
+      user_id: new mongoose.Types.ObjectId(decoded.userId),
+      action: 'delete',
+      resource_type: 'vault',
+      resource_id: vault._id,
+      description: `Vault ${vault.vault_id} and ${evidenceFiles.length} evidence file(s) permanently deleted by ${decoded.role}`,
+    }).save();
+
+    await vault.deleteOne();
+
+    return NextResponse.json({ success: true, message: `Vault ${vault.vault_id} and all evidence deleted.` });
+  } catch (error) {
+    console.error('DELETE /api/vaults/[vaultId] error:', error);
+    return NextResponse.json({ success: false, message: 'Failed to delete vault' }, { status: 500 });
   }
 }

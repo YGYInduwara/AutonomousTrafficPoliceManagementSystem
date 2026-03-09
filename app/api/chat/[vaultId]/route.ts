@@ -46,12 +46,13 @@ export async function GET(
       return NextResponse.json({ success: false, message: 'Access denied to this vault' }, { status: 403 });
     }
 
-    // Fetch messages
+    // Fetch latest 500 messages in chronological order
     const messages = await Message.find({ vault_id: (vault as any)._id })
       .populate('sender_id', 'name role')
-      .sort({ createdAt: 1 })
-      .limit(50)
-      .lean();
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean()
+      .then((msgs) => msgs.reverse());
 
     // Mark unread messages as read
     await Message.updateMany(

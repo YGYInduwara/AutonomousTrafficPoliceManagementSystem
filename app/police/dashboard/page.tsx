@@ -1,556 +1,1089 @@
-﻿'use client';
+'use client';
 
-import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
-interface DashboardMetrics {
-    todayFines: number;
-    todayAmount: number;
-    weekFines: number;
-    weekAmount: number;
-    totalAmount: number;
-    totalFinesCount: number;
-    pendingReview: number;
+const FINE_STATUS_CFG: Record<string, { label: string; cls: string; dot: string }> = {
+  pending:  { label: 'Pending',  cls: 'bg-yellow-100 text-yellow-800', dot: 'bg-yellow-500' },
+  issued:   { label: 'Issued',   cls: 'bg-yellow-100 text-yellow-800', dot: 'bg-yellow-500' },
+  paid:     { label: 'Paid',     cls: 'bg-emerald-100 text-emerald-800', dot: 'bg-emerald-500' },
+  disputed: { label: 'Disputed', cls: 'bg-red-100 text-red-800',     dot: 'bg-red-500' },
+  cancelled:{ label: 'Cancelled',cls: 'bg-gray-100 text-gray-500',   dot: 'bg-gray-400' },
+};
+function FineBadge({ status }: { status: string }) {
+  const cfg = FINE_STATUS_CFG[status] || { label: status, cls: 'bg-gray-100 text-gray-600', dot: 'bg-gray-400' };
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full ${cfg.cls}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
+      {cfg.label}
+    </span>
+  );
 }
 
-interface RecentFine {
-    _id: string;
-    nic: string;
-    driver_name: string;
-    vehicle_number: string;
-    violation_name?: string;
-    fine_amount: number;
-    recorded_at: string;
-    status: string;
-    location_address?: string;
-}
+type Tab = 'overview' | 'add_fine' | 'records' | 'verify' | 'disputes' | 'payments' | 'performance' | 'profile';
+
+const VIOLATIONS = [
+  { id: 'speeding', name: 'Speeding', amount: 5000 },
+  { id: 'no_helmet', name: 'No Helmet', amount: 2500 },
+  { id: 'red_light', name: 'Red Light Violation', amount: 3000 },
+  { id: 'no_license', name: 'No License', amount: 10000 },
+  { id: 'drunk_driving', name: 'Drunk Driving', amount: 25000 },
+  { id: 'no_insurance', name: 'No Insurance', amount: 5000 },
+  { id: 'overloading', name: 'Overloading', amount: 4000 },
+  { id: 'wrong_parking', name: 'Wrong Parking', amount: 2000 },
+  { id: 'mobile_phone', name: 'Mobile Phone Use', amount: 3000 },
+  { id: 'no_seatbelt', name: 'No Seatbelt', amount: 2500 },
+  { id: 'reckless_driving', name: 'Reckless Driving', amount: 7500 },
+  { id: 'illegal_overtaking', name: 'Illegal Overtaking', amount: 4000 },
+];
 
 export default function PoliceDashboard() {
-    const router = useRouter();
-    const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [user, setUser] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
-    const [activeMetric, setActiveMetric] = useState<number | null>(null);
-    const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-    const [recentFines, setRecentFines] = useState<RecentFine[]>([]);
-    const [metricsLoading, setMetricsLoading] = useState(true);
+  const router = useRouter();
+  const [tab, setTab] = useState<Tab>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [user, setUser] = useState<any>(null);
+  const [token, setToken] = useState('');
+  const [userId, setUserId] = useState('');
+  const [clock, setClock] = useState('');
 
-    useEffect(() => {
-        const checkAuth = async () => {
-            const token = localStorage.getItem('token');
-            const userData = localStorage.getItem('user');
+  useEffect(() => {
+    const tick = () => setClock(new Date().toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
 
-            if (!token || !userData) {
-                router.push('/login');
-                return;
-            }
+  // Overview
+  const [metrics, setMetrics] = useState<any>(null);
+  const [recentFines, setRecentFines] = useState<any[]>([]);
+  const [overviewLoading, setOverviewLoading] = useState(false);
 
-            try {
-                const parsedUser = JSON.parse(userData);
-                if (parsedUser.role !== 'police') {
-                    router.push('/login');
-                    return;
-                }
-                setUser(parsedUser);
+  // Add Fine
+  const [fineForm, setFineForm] = useState({ nic: '', driver_name: '', phone: '', vehicle_number: '', violation_id: '', fine_amount: '', location_address: '', description: '' });
+  const [fineLoading, setFineLoading] = useState(false);
+  const [fineMsg, setFineMsg] = useState({ type: '', text: '' });
 
-                // Fetch dashboard metrics after user is set
-                const userId = parsedUser.id || parsedUser._id;
-                if (userId) {
-                    await fetchDashboardData(userId);
-                } else {
-                    console.error('User ID not found in parsed user data:', parsedUser);
-                    setMetrics({
-                        todayFines: 0,
-                        todayAmount: 0,
-                        weekFines: 0,
-                        weekAmount: 0,
-                        totalAmount: 0,
-                        totalFinesCount: 0,
-                        pendingReview: 0,
-                    });
-                    setRecentFines([]);
-                    setMetricsLoading(false);
-                }
-            } catch (error) {
-                console.error('Auth error:', error);
-                router.push('/login');
-            } finally {
-                setLoading(false);
-            }
-        };
+  // Records
+  const [fines, setFines] = useState<any[]>([]);
+  const [finesLoading, setFinesLoading] = useState(false);
+  const [fineSearch, setFineSearch] = useState('');
+  const [vaults, setVaults] = useState<any[]>([]);
+  const [vaultsLoading, setVaultsLoading] = useState(false);
+  const [recordsView, setRecordsView] = useState<'fines' | 'vaults'>('vaults');
 
-        checkAuth();
-    }, [router]);
+  // Verify
+  const [verifyType, setVerifyType] = useState<'nic' | 'license'>('nic');
+  const [verifyQuery, setVerifyQuery] = useState('');
+  const [verifyLoading, setVerifyLoading] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<any>(null);
+  const [verifyError, setVerifyError] = useState('');
 
-    const fetchDashboardData = async (officerId: string) => {
-        try {
-            if (!officerId || officerId === 'undefined') {
-                console.error('Invalid officerId:', officerId);
-                throw new Error('Officer ID is not available');
-            }
+  // Payments (GovPay approvals)
+  const [payments, setPayments] = useState<any[]>([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentsFilter, setPaymentsFilter] = useState<'pending_review' | 'approved' | 'rejected' | 'all'>('pending_review');
+  const [paymentActionLoading, setPaymentActionLoading] = useState('');
+  const [paymentMsg, setPaymentMsg] = useState({ type: '', text: '' });
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectingId, setRejectingId] = useState('');
 
-            setMetricsLoading(true);
-            const url = `/api/police/dashboard?officerId=${encodeURIComponent(officerId)}`;
-            console.log('Fetching dashboard data from:', url);
+  // Profile — name/email/NIC are read-only; only phone + bank_account editable
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileBankAccount, setProfileBankAccount] = useState({ bank_name: '', account_number: '', account_holder: '', branch: '' });
+  const [profileForm, setProfileForm] = useState({ name: '', email: '', phone: '', nic: '', department: '', branch: '' });
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileMsg, setProfileMsg] = useState({ type: '', text: '' });
+  const [pwLoading, setPwLoading] = useState(false);
+  const [pwMsg, setPwMsg] = useState({ type: '', text: '' });
 
-            const response = await fetch(url);
+  useEffect(() => {
+    const t = localStorage.getItem('token') || '';
+    const userData = localStorage.getItem('user');
+    if (!t || !userData) { router.push('/login'); return; }
+    try {
+      const u = JSON.parse(userData);
+      if (u.role !== 'police') { router.push('/login'); return; }
+      setUser(u);
+      setToken(t);
+      const id = u.id || u._id || '';
+      setUserId(id);
+      setProfileForm({ name: u.name || '', email: u.email || '', phone: u.phone || '', nic: u.nic || '', department: u.department || '', branch: u.branch || '' });
+      setProfilePhone(u.phone || '');
+      setProfileBankAccount({ bank_name: u.bank_account?.bank_name || '', account_number: u.bank_account?.account_number || '', account_holder: u.bank_account?.account_holder || '', branch: u.bank_account?.branch || '' });
+    } catch { router.push('/login'); }
+  }, [router]);
 
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.error || `Failed to fetch dashboard data (${response.status})`);
-            }
+  const fetchOverview = useCallback(async () => {
+    if (!token || !userId) return;
+    setOverviewLoading(true);
+    try {
+      const res = await fetch(`/api/police/dashboard?officerId=${encodeURIComponent(userId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const d = await res.json();
+      if (d.success) {
+        setMetrics(d.metrics);
+        setRecentFines(d.recentFines || []);
+      }
+    } catch { /* silent */ }
+    finally { setOverviewLoading(false); }
+  }, [token, userId]);
 
-            const data = await response.json();
-            console.log('Dashboard data fetched successfully:', data);
-            setMetrics(data.metrics);
-            setRecentFines(data.recentFines);
-        } catch (error) {
-            console.error('Error fetching dashboard data:', error);
-            // Keep default values on error
-            setMetrics({
-                todayFines: 0,
-                todayAmount: 0,
-                weekFines: 0,
-                weekAmount: 0,
-                totalAmount: 0,
-                totalFinesCount: 0,
-                pendingReview: 0,
-            });
-            setRecentFines([]);
-        } finally {
-            setMetricsLoading(false);
-        }
-    };
+  const fetchFines = useCallback(async () => {
+    if (!token) return;
+    setFinesLoading(true);
+    try {
+      const res = await fetch('/api/police/fines', { headers: { Authorization: `Bearer ${token}` } });
+      const d = await res.json();
+      if (d.success) setFines(d.fines || []);
+    } catch { /* silent */ }
+    finally { setFinesLoading(false); }
+  }, [token]);
 
-    const handleLogout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        router.push('/login');
-    };
+  const fetchVaults = useCallback(async () => {
+    if (!token) return;
+    setVaultsLoading(true);
+    try {
+      const res = await fetch('/api/vaults', { headers: { Authorization: `Bearer ${token}` } });
+      const d = await res.json();
+      if (d.success) setVaults(d.vaults || []);
+    } catch { /* silent */ }
+    finally { setVaultsLoading(false); }
+  }, [token]);
 
+  const fetchPayments = useCallback(async (filter = paymentsFilter) => {
+    if (!token) return;
+    setPaymentsLoading(true);
+    try {
+      const res = await fetch(`/api/police/payments?status=${filter}`, { headers: { Authorization: `Bearer ${token}` } });
+      const d = await res.json();
+      if (d.success) setPayments(d.payments || []);
+    } catch { /* silent */ }
+    finally { setPaymentsLoading(false); }
+  }, [token, paymentsFilter]);
 
-    const menuItems = [
-        { name: 'Dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', active: true },
-        { name: 'Add Fine', icon: 'M12 4v16m8-8H4', href: '/police/add-fine' },
-        { name: 'My Records', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', href: '/police/records' },
-        //{ name: 'Fine Calculator', icon: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z', href: '/police/calculator' },
-        { name: 'Verify License', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z', href: '/police/verify' },
-        { name: 'Locations', icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z', href: '/police/locations' },
-        { name: 'My Profile', icon: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z', href: '/police/profile' },
-    ];
+  useEffect(() => {
+    if (!token || !userId) return;
+    if (tab === 'overview' || tab === 'performance') fetchOverview();
+    if (tab === 'records' || tab === 'disputes') { fetchFines(); fetchVaults(); }
+    if (tab === 'payments') fetchPayments();
+  }, [tab, token, userId, fetchOverview, fetchFines, fetchVaults, fetchPayments]);
 
-    // Format currency function
-    const formatCurrency = (amount: number): string => {
-        return `Rs. ${(amount / 1000).toFixed(0)}K`;
-    };
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    router.push('/login');
+  };
 
-    // Calculate time difference for display
-    const getTimeAgo = (date: string): string => {
-        const now = new Date();
-        const past = new Date(date);
-        const diffMs = now.getTime() - past.getTime();
-        const diffMins = Math.floor(diffMs / 60000);
-        const diffHours = Math.floor(diffMs / 3600000);
-        const diffDays = Math.floor(diffMs / 86400000);
+  const submitFine = async () => {
+    const { nic, driver_name, phone, vehicle_number, violation_id, fine_amount, location_address } = fineForm;
+    if (!nic || !driver_name || !phone || !vehicle_number || !violation_id || !fine_amount || !location_address) {
+      setFineMsg({ type: 'error', text: 'All required fields must be filled.' });
+      return;
+    }
+    setFineLoading(true);
+    setFineMsg({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/police/fines', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...fineForm, fine_amount: Number(fineForm.fine_amount) }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        setFineMsg({ type: 'success', text: 'Fine issued successfully!' });
+        setFineForm({ nic: '', driver_name: '', phone: '', vehicle_number: '', violation_id: '', fine_amount: '', location_address: '', description: '' });
+      } else {
+        setFineMsg({ type: 'error', text: d.message || 'Failed to issue fine.' });
+      }
+    } catch { setFineMsg({ type: 'error', text: 'Network error.' }); }
+    finally { setFineLoading(false); }
+  };
 
-        if (diffMins < 1) return 'Just now';
-        if (diffMins < 60) return `${diffMins} ${diffMins === 1 ? 'min' : 'mins'} ago`;
-        if (diffHours < 24) return `${diffHours} ${diffHours === 1 ? 'hour' : 'hours'} ago`;
-        if (diffDays < 7) return `${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`;
-        return past.toLocaleDateString();
-    };
+  const submitVerify = async () => {
+    if (!verifyQuery.trim()) { setVerifyError('Enter a search query.'); return; }
+    setVerifyLoading(true);
+    setVerifyError('');
+    setVerifyResult(null);
+    try {
+      const res = await fetch('/api/police/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ searchType: verifyType, searchQuery: verifyQuery.trim() }),
+      });
+      const d = await res.json();
+      if (d.success) setVerifyResult(d.data);
+      else setVerifyError(d.message || d.error || 'Not found.');
+    } catch { setVerifyError('Network error.'); }
+    finally { setVerifyLoading(false); }
+  };
 
-    // Dynamic stats based on fetched metrics
-    const stats = [
-        {
-            label: "Today's Fines",
-            value: metrics?.todayFines.toString() || '0',
-            change: `Rs. ${metrics?.todayAmount || 0}`,
-            up: true,
-            icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
-            color: 'from-blue-500 to-blue-600',
-        },
-        {
-            label: 'This Week',
-            value: metrics?.weekFines.toString() || '0',
-            change: `Rs. ${metrics?.weekAmount || 0}`,
-            up: true,
-            icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
-            color: 'from-green-500 to-green-600',
-        },
-        {
-            label: 'Total Amount',
-            value: formatCurrency(metrics?.totalAmount || 0),
-            change: `Total Fines: ${metrics?.totalFinesCount || 0}`,
-            up: true,
-            icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
-            color: 'from-purple-500 to-purple-600',
-        },
-        {
-            label: 'Pending Review',
-            value: metrics?.pendingReview.toString() || '0',
-            change: 'Awaiting',
-            up: false,
-            icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
-            color: 'from-orange-500 to-orange-600',
-        },
-    ];
+  const submitProfile = async () => {
+    setProfileLoading(true);
+    setProfileMsg({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/police/profile/update', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ phone: profilePhone, bank_account: profileBankAccount }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        setProfileMsg({ type: 'success', text: 'Profile updated.' });
+        const updatedUser = { ...user, phone: profilePhone, bank_account: profileBankAccount };
+        localStorage.setItem('user', JSON.stringify(updatedUser));
+        setUser(updatedUser);
+      } else {
+        setProfileMsg({ type: 'error', text: d.message || 'Update failed.' });
+      }
+    } catch { setProfileMsg({ type: 'error', text: 'Network error.' }); }
+    finally { setProfileLoading(false); }
+  };
 
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50">
-            {/* Animated Background Elements */}
-            <div className="fixed inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-20 right-20 w-96 h-96 bg-blue-100/20 rounded-full blur-3xl animate-pulse"></div>
-                <div className="absolute bottom-40 left-10 w-72 h-72 bg-blue-100/15 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }}></div>
+  const submitPassword = async () => {
+    if (pwForm.newPassword !== pwForm.confirmPassword) { setPwMsg({ type: 'error', text: 'Passwords do not match.' }); return; }
+    if (pwForm.newPassword.length < 6) { setPwMsg({ type: 'error', text: 'New password must be at least 6 characters.' }); return; }
+    setPwLoading(true);
+    setPwMsg({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/police/profile/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword }),
+      });
+      const d = await res.json();
+      if (d.success) { setPwMsg({ type: 'success', text: 'Password changed.' }); setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' }); }
+      else setPwMsg({ type: 'error', text: d.message || 'Failed to change password.' });
+    } catch { setPwMsg({ type: 'error', text: 'Network error.' }); }
+    finally { setPwLoading(false); }
+  };
+
+  const reviewPayment = async (paymentId: string, action: 'approve' | 'reject', reason?: string) => {
+    setPaymentActionLoading(paymentId);
+    setPaymentMsg({ type: '', text: '' });
+    try {
+      const res = await fetch(`/api/police/payments/${paymentId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action, rejection_reason: reason }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        setPaymentMsg({ type: 'success', text: d.message });
+        setRejectingId('');
+        setRejectReason('');
+        fetchPayments();
+      } else {
+        setPaymentMsg({ type: 'error', text: d.message || 'Action failed.' });
+      }
+    } catch { setPaymentMsg({ type: 'error', text: 'Network error.' }); }
+    finally { setPaymentActionLoading(''); }
+  };
+
+  const statusColor = (s: string) => {
+    if (s === 'paid') return 'bg-green-100 text-green-700';
+    if (s === 'pending' || s === 'issued') return 'bg-yellow-100 text-yellow-700';
+    if (s === 'disputed') return 'bg-red-100 text-red-700';
+    return 'bg-gray-100 text-gray-600';
+  };
+
+  const verifyStatusColor = (s: string) => {
+    if (s === 'good') return 'bg-green-100 text-green-700 border-green-200';
+    if (s === 'moderate') return 'bg-yellow-100 text-yellow-700 border-yellow-200';
+    if (s === 'risky') return 'bg-orange-100 text-orange-700 border-orange-200';
+    return 'bg-red-100 text-red-700 border-red-200';
+  };
+
+  const filteredFines = fines.filter(f =>
+    !fineSearch || f.nic?.toLowerCase().includes(fineSearch.toLowerCase()) ||
+    f.driver_name?.toLowerCase().includes(fineSearch.toLowerCase()) ||
+    f.vehicle_number?.toLowerCase().includes(fineSearch.toLowerCase())
+  );
+
+  const disputedFines = fines.filter(f => f.status === 'disputed');
+
+  const NAV = [
+    { id: 'overview', label: 'Overview', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
+    { id: 'add_fine', label: 'Add Fine', icon: 'M12 4v16m8-8H4' },
+    { id: 'records', label: 'Records', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
+    { id: 'verify', label: 'Verify', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' },
+    { id: 'disputes', label: 'Disputes', icon: 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z' },
+    { id: 'payments', label: 'Payment Approvals', icon: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z' },
+    { id: 'performance', label: 'Performance', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
+    { id: 'profile', label: 'Profile', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' },
+  ];
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex">
+      {/* Sidebar */}
+      <aside className={`fixed inset-y-0 left-0 w-72 bg-blue-950 flex flex-col z-50 transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 transition-transform duration-300`}>
+        <div className="p-6 border-b border-white/10 flex-shrink-0">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0">
+              <img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" />
             </div>
-
-            {/* Sidebar */}
-            <aside className={`fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-blue-950 to-blue-900 transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 transition-transform duration-300 z-50 shadow-2xl`}>
-                <div className="flex flex-col h-full">
-                    {/* Logo */}
-                    <div className="p-6 border-b border-white/10">
-                        <Link href="/" className="flex items-center space-x-3 group">
-                            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden group-hover:scale-110 transition-transform"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
-                            <div>
-                                <span className="text-white font-bold text-xl block">ATPMS</span>
-                                <span className="text-blue-200/60 text-xs">Police Portal</span>
-                            </div>
-                        </Link>
-                    </div>
-
-                    {/* Officer Info */}
-                    <div className="p-6 border-b border-white/10">
-                        <div className="flex items-center space-x-3">
-                            <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center">
-                                <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                                </svg>
-                            </div>
-                            <div>
-                                <div className="text-white font-semibold">{user?.name}</div>
-                                <div className="text-blue-200/60 text-sm">Police Officer</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Navigation */}
-                    <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-                        {menuItems.map((item, index) => (
-                            <Link
-                                key={index}
-                                href={item.href || '#'}
-                                className={`flex items-center space-x-3 px-4 py-3 rounded-xl transition-all duration-300 ${item.active
-                                    ? 'bg-white text-blue-950 shadow-lg'
-                                    : 'text-blue-200/70 hover:bg-white/10 hover:text-white'
-                                    }`}
-                            >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} />
-                                </svg>
-                                <span className="font-medium">{item.name}</span>
-                            </Link>
-                        ))}
-                    </nav>
-
-                    {/* Logout */}
-                    <div className="p-4 border-t border-white/10">
-                        <button
-                            onClick={handleLogout}
-                            className="w-full flex items-center space-x-3 px-4 py-3 text-blue-200/70 hover:bg-red-500 hover:text-white rounded-xl transition-all duration-300"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                            </svg>
-                            <span className="font-medium">Logout</span>
-                        </button>
-                    </div>
-                </div>
-            </aside>
-
-            {/* Mobile Sidebar Overlay */}
-            {sidebarOpen && (
-                <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)}></div>
-            )}
-
-            {/* Main Content */}
-            <main className="lg:ml-72 relative z-10">
-                {/* Top Bar */}
-                <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-blue-100/50 shadow-sm">
-                    <div className="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4">
-                        <div className="flex items-center space-x-4">
-                            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-blue-50">
-                                <svg className="w-6 h-6 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                                </svg>
-                            </button>
-                            <div>
-                                <h1 className="text-xl font-bold bg-gradient-to-r from-blue-950 to-blue-800 bg-clip-text text-transparent">Police Dashboard</h1>
-                                <p className="text-sm text-blue-800/60">Colombo Division</p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center space-x-4">
-                            <span className="hidden sm:flex items-center space-x-2 px-3 py-1.5 bg-gradient-to-r from-green-100 to-green-50 rounded-full border border-green-200">
-                                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
-                                <span className="text-green-700 text-sm font-medium">On Duty</span>
-                            </span>
-                            <button className="relative p-2 rounded-xl hover:bg-blue-50 transition-colors group">
-                                <svg className="w-6 h-6 text-blue-950 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                                </svg>
-                                <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
-                            </button>
-                        </div>
-                    </div>
-                </header>
-
-                {/* Dashboard Content */}
-                <div className="p-4 sm:p-6 lg:p-8 space-y-8">
-                    {/* Hero Banner - Enhanced */}
-                    <div className="relative overflow-hidden rounded-3xl">
-                        <div className="absolute inset-0 bg-gradient-to-r from-blue-950 via-blue-900 to-blue-950"></div>
-                        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-800/40 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3"></div>
-                        <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-700/30 rounded-full blur-3xl translate-y-1/2 -translate-x-1/4"></div>
-
-                        <div className="relative z-10 p-6 sm:p-8 lg:p-12">
-                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-                                <div>
-                                    <span className="inline-block px-4 py-1 bg-white/10 text-blue-200 text-xs font-bold rounded-full mb-4 backdrop-blur-sm border border-white/20">QUICK ACTION</span>
-                                    <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white mb-2">Ready to Issue a Fine?</h2>
-                                    <p className="text-blue-200/80 text-lg max-w-lg">Record violations quickly with our streamlined process. Manage incidents on the go.</p>
-                                </div>
-                                <Link
-                                    href="/police/add-fine"
-                                    className="group relative inline-flex items-center justify-center px-8 py-4 bg-white text-blue-950 font-bold rounded-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 whitespace-nowrap"
-                                >
-                                    <svg className="w-5 h-5 mr-2 group-hover:rotate-90 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                                    </svg>
-                                    Add New Fine
-                                    <svg className="w-5 h-5 ml-2 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                                    </svg>
-                                </Link>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Stats Grid - Enhanced with Interactive Hover */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {stats.map((stat, index) => (
-                            <div
-                                key={index}
-                                onMouseEnter={() => setActiveMetric(index)}
-                                onMouseLeave={() => setActiveMetric(null)}
-                                className={`group relative overflow-hidden rounded-2xl p-6 transition-all duration-300 cursor-pointer ${activeMetric === index
-                                    ? 'shadow-2xl scale-105'
-                                    : 'shadow-sm hover:shadow-lg'
-                                    }`}
-                            >
-                                <div className={`absolute inset-0 bg-gradient-to-br ${stat.color} opacity-0 group-hover:opacity-10 transition-opacity duration-300`}></div>
-                                <div className="relative z-10">
-                                    <div className="flex items-center justify-between mb-4">
-                                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-300 ${activeMetric === index
-                                            ? `bg-gradient-to-br ${stat.color}`
-                                            : 'bg-blue-100'
-                                            }`}>
-                                            <svg className={`w-6 h-6 transition-colors duration-300 ${activeMetric === index ? 'text-white' : 'text-blue-950'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={stat.icon} />
-                                            </svg>
-                                        </div>
-                                        <span className={`text-xs font-bold px-2 py-1 rounded-full transition-all duration-300 ${stat.up
-                                            ? 'bg-green-100 text-green-700'
-                                            : 'bg-red-100 text-red-700'
-                                            }`}>
-                                            {stat.change}
-                                        </span>
-                                    </div>
-                                    <div className="text-3xl font-black text-blue-950 mb-1">{stat.value}</div>
-                                    <div className="text-sm text-blue-800/60">{stat.label}</div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Main Grid - Enhanced Layout */}
-                    <div className="grid lg:grid-cols-3 gap-6">
-                        {/* Recent Fines - Left Side */}
-                        <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-blue-100/50 overflow-hidden hover:shadow-lg transition-shadow duration-300">
-                            <div className="p-6 border-b border-blue-100">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <h2 className="text-2xl font-bold text-blue-950">Recent Fines Issued</h2>
-                                        <p className="text-sm text-blue-800/60 mt-1">Latest traffic violations recorded</p>
-                                    </div>
-                                    <Link href="/police/records" className="inline-flex items-center px-4 py-2 text-sm font-semibold text-blue-950 hover:bg-blue-50 rounded-lg transition-colors">
-                                        View All
-                                        <svg className="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                                        </svg>
-                                    </Link>
-                                </div>
-                            </div>
-
-                            <div className="divide-y divide-blue-50">
-                                {metricsLoading ? (
-                                    <div className="p-8 text-center">
-                                        <div className="inline-block w-8 h-8 border-4 border-blue-200 border-t-blue-950 rounded-full animate-spin"></div>
-                                        <p className="text-blue-800/60 mt-2">Loading fines...</p>
-                                    </div>
-                                ) : recentFines.length > 0 ? (
-                                    recentFines.map((fine) => (
-                                        <div key={fine._id} className="p-4 hover:bg-blue-50/50 transition-colors duration-200 group">
-                                            <div className="flex items-center justify-between">
-                                                <div className="flex items-center space-x-4">
-                                                    <div className="w-12 h-12 bg-gradient-to-br from-blue-950 to-blue-800 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                                                        <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                                        </svg>
-                                                    </div>
-                                                    <div>
-                                                        <div className="font-bold text-blue-950 group-hover:text-blue-600 transition-colors">
-                                                            {fine.violation_name || 'Traffic Violation'}
-                                                        </div>
-                                                        <div className="text-sm text-blue-800/60">
-                                                            {fine.vehicle_number} • {fine.location_address || 'Location pending'}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div className="text-right">
-                                                    <div className="font-bold text-blue-950">Rs. {fine.fine_amount}</div>
-                                                    <div className="text-xs text-blue-800/40">{getTimeAgo(fine.recorded_at)}</div>
-                                                </div>
-                                            </div>
-                                            <div className="mt-3 flex items-center justify-between">
-                                                <div className="flex items-center space-x-4 text-sm">
-                                                    <span className="text-blue-800/60">NIC: {fine.nic}</span>
-                                                    <span className={`px-2 py-1 rounded-full text-xs font-semibold ${fine.status === 'paid'
-                                                        ? 'bg-green-100 text-green-700'
-                                                        : fine.status === 'pending' || fine.status === 'issued'
-                                                            ? 'bg-yellow-100 text-yellow-700'
-                                                            : 'bg-blue-100 text-blue-700'
-                                                        }`}>
-                                                        {fine.status.charAt(0).toUpperCase() + fine.status.slice(1)}
-                                                    </span>
-                                                </div>
-                                                <Link href={`/police/records`} className="text-sm font-semibold text-blue-950 hover:text-blue-600 flex items-center group">
-                                                    <svg className="w-4 h-4 mr-1 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                                    </svg>
-                                                    View
-                                                </Link>
-                                            </div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <div className="p-8 text-center">
-                                        <p className="text-blue-800/60">No fines issued yet. Great work!</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Quick Tools - Right Side */}
-                        <div className="space-y-6">
-                            {/* Calculator Card */}
-                            <div className="bg-white rounded-2xl p-6 shadow-sm border border-blue-100/50 hover:shadow-lg transition-all duration-300">
-                                <div className="flex items-center justify-between mb-4">
-                                    <h3 className="text-lg font-bold text-blue-950">Quick Calculate</h3>
-                                    <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center">
-                                        <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                                        </svg>
-                                    </div>
-                                </div>
-                                <div className="space-y-3">
-                                    <select className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors">
-                                        <option>Select Violation Type</option>
-                                        <option>Speeding - Rs. 5,000</option>
-                                        <option>No Helmet - Rs. 2,500</option>
-                                        <option>Red Light - Rs. 3,000</option>
-                                        <option>No License - Rs. 10,000</option>
-                                        <option>Drunk Driving - Rs. 25,000</option>
-                                    </select>
-                                    <Link href="/police/calculator" className="block w-full py-3 bg-gradient-to-r from-blue-950 to-blue-800 text-white font-semibold rounded-xl text-center hover:shadow-lg transition-all duration-300 hover:scale-105">
-                                        Open Calculator
-                                    </Link>
-                                </div>
-                            </div>
-
-                            {/* Verify License Card */}
-                            <div className="bg-white rounded-2xl p-6 shadow-sm border border-blue-100/50 hover:shadow-lg transition-all duration-300">
-                                <div className="flex items-center justify-between mb-4">
-                                    <h3 className="text-lg font-bold text-blue-950">Verify License</h3>
-                                    <div className="w-10 h-10 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center">
-                                        <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                                        </svg>
-                                    </div>
-                                </div>
-                                <div className="space-y-3">
-                                    <input
-                                        type="text"
-                                        placeholder="Enter License Number"
-                                        className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:outline-none transition-colors"
-                                    />
-                                    <button className="w-full py-3 bg-gradient-to-r from-green-500 to-green-600 text-white font-semibold rounded-xl hover:shadow-lg transition-all duration-300 hover:scale-105 flex items-center justify-center space-x-2">
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                        </svg>
-                                        <span>Verify</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Emergency Contact Card */}
-                            <div className="bg-gradient-to-br from-red-50 to-red-100 rounded-2xl p-6 border-2 border-red-200 hover:shadow-lg transition-all duration-300 group">
-                                <div className="flex items-center space-x-3 mb-4">
-                                    <div className="w-12 h-12 bg-gradient-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                                        <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <div className="font-bold text-red-900">Emergency Support</div>
-                                        <div className="text-red-700/70 text-sm">Police Control Room</div>
-                                    </div>
-                                </div>
-                                <div className="text-4xl font-black text-red-900">119</div>
-                                <p className="text-red-700/60 text-xs mt-2">24/7 Available for emergencies</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Activity Feed - New Section */}
-                    <div className="bg-white rounded-2xl p-6 shadow-sm border border-blue-100/50">
-                        <div className="flex items-center justify-between mb-6">
-                            <h3 className="text-lg font-bold text-blue-950">Activity Feed</h3>
-                            <span className="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-bold rounded-full">Today</span>
-                        </div>
-                        <div className="space-y-4">
-                            {[
-                                { time: '2:30 PM', action: 'Fine Issued', detail: 'Speeding violation at Colombo-Kandy Road', icon: '✓' },
-                                { time: '1:15 PM', action: 'License Verified', detail: 'B-1234567 - Valid until 2028', icon: '✓' },
-                                { time: '12:00 PM', action: 'Payment Received', detail: 'Fine FN-2024-156 marked as paid', icon: '✓' },
-                            ].map((activity, index) => (
-                                <div key={index} className="flex items-start space-x-4 pb-4 border-b border-blue-50 last:border-0 last:pb-0">
-                                    <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                                        <span className="text-green-700 font-bold text-sm">{activity.icon}</span>
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center justify-between">
-                                            <p className="font-semibold text-blue-950">{activity.action}</p>
-                                            <span className="text-xs text-blue-800/60">{activity.time}</span>
-                                        </div>
-                                        <p className="text-sm text-blue-800/60 mt-1">{activity.detail}</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            </main>
+            <div>
+              <span className="text-white font-black text-xl block">ATPMS</span>
+              <span className="text-blue-200/60 text-xs">Police Portal</span>
+            </div>
+          </div>
         </div>
-    );
+        <div className="px-5 py-4 border-b border-white/10 flex-shrink-0">
+          <div className="flex items-center space-x-3">
+            <div className="w-11 h-11 bg-blue-700 rounded-full flex items-center justify-center text-white font-bold text-lg flex-shrink-0">
+              {user?.name?.charAt(0)?.toUpperCase() || 'P'}
+            </div>
+            <div className="min-w-0">
+              <div className="text-white font-semibold text-sm truncate">{user?.name}</div>
+              <div className="text-blue-200/60 text-xs">Police Officer</div>
+            </div>
+          </div>
+          <div className="mt-3 text-center">
+            <span className="text-blue-300/70 text-xs font-mono">{clock}</span>
+          </div>
+        </div>
+        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+          {NAV.map(item => (
+            <button
+              key={item.id}
+              onClick={() => { setTab(item.id as Tab); setSidebarOpen(false); }}
+              className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm text-left transition-all ${tab === item.id ? 'bg-white/15 text-white font-semibold shadow-sm' : 'text-blue-200/70 hover:bg-white/10 hover:text-white'}`}
+            >
+              <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} />
+              </svg>
+              <span>{item.label}</span>
+              {item.id === 'disputes' && disputedFines.length > 0 && (
+                <span className="ml-auto flex items-center justify-center w-5 h-5 text-xs font-bold bg-red-500 text-white rounded-full">{disputedFines.length}</span>
+              )}
+              {item.id === 'payments' && payments.filter(p => p.approval_status === 'pending_review').length > 0 && (
+                <span className="ml-auto flex items-center justify-center w-5 h-5 text-xs font-bold bg-orange-500 text-white rounded-full">{payments.filter(p => p.approval_status === 'pending_review').length}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="p-4 border-t border-white/10 flex-shrink-0">
+          <button onClick={handleLogout} className="w-full flex items-center space-x-2 px-4 py-3 bg-red-600/20 hover:bg-red-600/40 text-red-200 rounded-xl transition-colors font-medium text-sm">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      {sidebarOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />}
+
+      {/* Main */}
+      <main className="flex-1 lg:ml-72 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm px-4 sm:px-6 py-4 flex items-center justify-between flex-shrink-0">
+          <div className="flex items-center gap-4">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-blue-50">
+              <svg className="w-6 h-6 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div>
+              <h1 className="text-xl font-black text-blue-950">{NAV.find(n => n.id === tab)?.label || 'Dashboard'}</h1>
+              <p className="text-xs text-gray-400 hidden sm:block">ATPMS · Police Management Portal</p>
+            </div>
+          </div>
+          <span className="flex items-center space-x-1.5 px-3 py-1.5 bg-green-50 rounded-full border border-green-200 text-xs font-semibold text-green-700">
+            <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
+            <span>On Duty</span>
+          </span>
+        </header>
+
+        <div className="flex-1 p-4 sm:p-6">
+
+          {/* OVERVIEW TAB */}
+          {tab === 'overview' && (
+            <div className="space-y-5">
+              {overviewLoading ? (
+                <div className="flex justify-center py-20"><div className="w-10 h-10 border-4 border-blue-950 border-t-transparent rounded-full animate-spin" /></div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[
+                      { label: "Today's Fines", value: metrics?.todayFines ?? 0, sub: `LKR ${(metrics?.todayAmount || 0).toLocaleString()}`, color: 'border-blue-500', iconCls: 'bg-blue-50 text-blue-600', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
+                      { label: 'This Week', value: metrics?.weekFines ?? 0, sub: `LKR ${(metrics?.weekAmount || 0).toLocaleString()}`, color: 'border-emerald-500', iconCls: 'bg-emerald-50 text-emerald-600', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+                      { label: 'Total Issued', value: metrics?.totalFinesCount ?? 0, sub: `LKR ${(metrics?.totalAmount || 0).toLocaleString()}`, color: 'border-purple-500', iconCls: 'bg-purple-50 text-purple-600', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
+                      { label: 'Disputes', value: metrics?.pendingReview ?? disputedFines.length, sub: 'Awaiting review', color: 'border-orange-500', iconCls: 'bg-orange-50 text-orange-600', icon: 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z' },
+                    ].map((s, i) => (
+                      <div key={i} className={`bg-white rounded-2xl p-5 shadow-sm border-l-4 ${s.color}`}>
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-xs font-bold uppercase tracking-widest text-gray-400">{s.label}</p>
+                            <p className="text-3xl font-black text-blue-950 mt-1">{s.value}</p>
+                            <p className="text-xs text-gray-400 mt-1">{s.sub}</p>
+                          </div>
+                          <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${s.iconCls}`}>
+                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={s.icon} />
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                    <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                      <h2 className="font-bold text-blue-950">Recent Fines</h2>
+                      <button onClick={() => setTab('records')} className="text-sm font-semibold text-blue-600 hover:underline">View All</button>
+                    </div>
+                    {recentFines.length === 0 ? (
+                      <p className="text-center py-10 text-gray-400 text-sm">No fines recorded yet.</p>
+                    ) : (
+                      <div className="divide-y divide-gray-50">
+                        {recentFines.slice(0, 8).map((f: any) => (
+                          <div key={f._id} className="px-5 py-3 flex items-center justify-between hover:bg-gray-50">
+                            <div>
+                              <p className="font-semibold text-sm text-gray-900">{f.violation_name || 'Violation'}</p>
+                              <p className="text-xs text-gray-500">{f.driver_name} · {f.vehicle_number} · {f.nic}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm font-bold text-red-600">LKR {(f.fine_amount || 0).toLocaleString()}</p>
+                              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(f.status)}`}>{f.status}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* ADD FINE TAB */}
+          {tab === 'add_fine' && (
+            <div className="max-w-2xl mx-auto">
+              <div className="bg-white rounded-2xl shadow-sm p-6">
+                <h2 className="text-lg font-bold text-blue-950 mb-5">Issue New Fine</h2>
+                {fineMsg.text && (
+                  <div className={`mb-4 px-4 py-3 rounded-xl text-sm font-medium ${fineMsg.type === 'success' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                    {fineMsg.text}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[
+                    { key: 'nic', label: 'NIC Number *', placeholder: 'e.g. 199012345678' },
+                    { key: 'driver_name', label: 'Driver Name *', placeholder: 'Full name' },
+                    { key: 'phone', label: 'Phone Number *', placeholder: 'e.g. 0771234567' },
+                    { key: 'vehicle_number', label: 'Vehicle Number *', placeholder: 'e.g. CAB-1234' },
+                    { key: 'location_address', label: 'Location *', placeholder: 'Where violation occurred' },
+                    { key: 'description', label: 'Description', placeholder: 'Additional details (optional)' },
+                  ].map(f => (
+                    <div key={f.key} className={f.key === 'location_address' || f.key === 'description' ? 'sm:col-span-2' : ''}>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">{f.label}</label>
+                      <input
+                        type="text"
+                        placeholder={f.placeholder}
+                        value={(fineForm as any)[f.key]}
+                        onChange={e => setFineForm(prev => ({ ...prev, [f.key]: e.target.value }))}
+                        className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950 focus:ring-1 focus:ring-blue-950"
+                      />
+                    </div>
+                  ))}
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Violation Type *</label>
+                    <select
+                      value={fineForm.violation_id}
+                      onChange={e => {
+                        const v = VIOLATIONS.find(x => x.id === e.target.value);
+                        setFineForm(prev => ({ ...prev, violation_id: e.target.value, fine_amount: v ? String(v.amount) : prev.fine_amount }));
+                      }}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950"
+                    >
+                      <option value="">Select violation</option>
+                      {VIOLATIONS.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Fine Amount (LKR) *</label>
+                    <input
+                      type="number"
+                      placeholder="Amount"
+                      value={fineForm.fine_amount}
+                      onChange={e => setFineForm(prev => ({ ...prev, fine_amount: e.target.value }))}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950"
+                    />
+                  </div>
+                </div>
+                <button
+                  onClick={submitFine}
+                  disabled={fineLoading}
+                  className="mt-5 w-full py-3 bg-blue-950 text-white font-bold rounded-xl hover:bg-blue-900 transition-colors disabled:opacity-60"
+                >
+                  {fineLoading ? 'Issuing...' : 'Issue Fine'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* RECORDS TAB */}
+          {tab === 'records' && (
+            <div className="space-y-4">
+              {/* Sub-view toggle */}
+              <div className="flex items-center gap-2">
+                {(['vaults', 'fines'] as const).map(v => (
+                  <button
+                    key={v}
+                    onClick={() => setRecordsView(v)}
+                    className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${recordsView === v ? 'bg-blue-950 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}
+                  >
+                    {v === 'vaults' ? 'Evidence Vaults' : 'Fine Records'}
+                  </button>
+                ))}
+              </div>
+
+              {/* EVIDENCE VAULTS VIEW */}
+              {recordsView === 'vaults' && (
+                <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                  <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                    <div>
+                      <h2 className="font-bold text-blue-950">My Evidence Vaults ({vaults.length})</h2>
+                      <p className="text-xs text-gray-500 mt-0.5">Each fine auto-creates an evidence vault — upload photos, videos, and documents as proof</p>
+                    </div>
+                    <button onClick={fetchVaults} className="text-xs font-semibold text-blue-600 hover:underline">Refresh</button>
+                  </div>
+                  {vaultsLoading ? (
+                    <div className="flex justify-center py-16"><div className="w-8 h-8 border-4 border-blue-950 border-t-transparent rounded-full animate-spin" /></div>
+                  ) : vaults.length === 0 ? (
+                    <p className="text-center py-12 text-gray-400 text-sm">No vaults yet. Issue a fine to auto-create a vault.</p>
+                  ) : (
+                    <div className="divide-y divide-gray-50">
+                      {vaults.map((v: any) => (
+                        <div key={v._id} className="px-5 py-4 flex items-center justify-between hover:bg-gray-50">
+                          <div className="space-y-1 flex-1 min-w-0 mr-4">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-sm font-bold text-blue-950">{v.vault_id}</span>
+                              <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${
+                                v.status === 'open' ? 'bg-blue-100 text-blue-700' :
+                                v.status === 'under_review' ? 'bg-yellow-100 text-yellow-700' :
+                                v.status === 'escalated_to_court' ? 'bg-purple-100 text-purple-700' :
+                                'bg-gray-100 text-gray-600'
+                              }`}>{v.status?.replace(/_/g, ' ')}</span>
+                              {v.citizen_decision && v.citizen_decision !== 'pending' && (
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${v.citizen_decision === 'dispute' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                                  Citizen: {v.citizen_decision}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-sm text-gray-700">{v.fine_id?.driver_name || '—'} · {v.fine_id?.vehicle_number || '—'}</p>
+                            <p className="text-xs text-gray-500">{v.fine_id?.violation_name || '—'} · LKR {(v.fine_id?.fine_amount || 0).toLocaleString()}</p>
+                            <p className="text-xs text-gray-400">Citizen: {v.citizen_id?.name || 'Not linked'} ({v.citizen_id?.nic || v.fine_id?.nic || '—'})</p>
+                          </div>
+                          <div className="flex flex-col gap-2 flex-shrink-0">
+                            <Link
+                              href={`/police/vault/${v.vault_id}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-950 hover:bg-blue-900 text-white text-xs font-bold rounded-xl transition-colors"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                              </svg>
+                              Evidence
+                            </Link>
+                            <p className="text-xs text-gray-400 text-center">{v.createdAt ? new Date(v.createdAt).toLocaleDateString('en-LK', { month: 'short', day: 'numeric' }) : '—'}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* FINE RECORDS VIEW */}
+              {recordsView === 'fines' && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="text"
+                      placeholder="Search by NIC, name, or vehicle number..."
+                      value={fineSearch}
+                      onChange={e => setFineSearch(e.target.value)}
+                      className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950"
+                    />
+                    <button onClick={fetchFines} className="px-4 py-2.5 bg-blue-950 text-white rounded-xl text-sm font-semibold hover:bg-blue-900">Refresh</button>
+                  </div>
+                  <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                    <div className="px-5 py-4 border-b border-gray-100">
+                      <h2 className="font-bold text-blue-950">Fine Records ({filteredFines.length})</h2>
+                    </div>
+                    {finesLoading ? (
+                      <div className="flex justify-center py-16"><div className="w-8 h-8 border-4 border-blue-950 border-t-transparent rounded-full animate-spin" /></div>
+                    ) : filteredFines.length === 0 ? (
+                      <p className="text-center py-12 text-gray-400 text-sm">No fines found.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full">
+                          <thead className="bg-blue-50">
+                            <tr>
+                              {['Driver', 'NIC', 'Vehicle', 'Violation', 'Amount', 'Status', 'Date'].map(h => (
+                                <th key={h} className="text-left px-4 py-3 text-xs font-bold text-blue-950">{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-50">
+                            {filteredFines.map((f: any) => (
+                              <tr key={f._id} className="hover:bg-gray-50">
+                                <td className="px-4 py-3 text-sm font-medium text-gray-900">{f.driver_name}</td>
+                                <td className="px-4 py-3 text-sm text-gray-500 font-mono">{f.nic}</td>
+                                <td className="px-4 py-3 text-sm text-gray-700">{f.vehicle_number}</td>
+                                <td className="px-4 py-3 text-sm text-gray-700">{f.violation_name || '—'}</td>
+                                <td className="px-4 py-3 text-sm font-bold text-red-600">LKR {(f.fine_amount || 0).toLocaleString()}</td>
+                                <td className="px-4 py-3"><span className={`text-xs px-2 py-1 rounded-full font-medium ${statusColor(f.status)}`}>{f.status}</span></td>
+                                <td className="px-4 py-3 text-xs text-gray-400">{f.recorded_at ? new Date(f.recorded_at).toLocaleDateString('en-LK', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* VERIFY TAB */}
+          {tab === 'verify' && (
+            <div className="max-w-2xl mx-auto space-y-4">
+              <div className="bg-white rounded-2xl shadow-sm p-6">
+                <h2 className="text-lg font-bold text-blue-950 mb-4">Verify Driver Record</h2>
+                <div className="flex gap-2 mb-4">
+                  {(['nic', 'license'] as const).map(t => (
+                    <button
+                      key={t}
+                      onClick={() => setVerifyType(t)}
+                      className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${verifyType === t ? 'bg-blue-950 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                    >
+                      {t === 'nic' ? 'By NIC' : 'By License No.'}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder={verifyType === 'nic' ? 'Enter NIC number...' : 'Enter license number...'}
+                    value={verifyQuery}
+                    onChange={e => setVerifyQuery(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && submitVerify()}
+                    className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950"
+                  />
+                  <button onClick={submitVerify} disabled={verifyLoading} className="px-5 py-2.5 bg-blue-950 text-white rounded-xl text-sm font-semibold hover:bg-blue-900 disabled:opacity-60">
+                    {verifyLoading ? '...' : 'Search'}
+                  </button>
+                </div>
+                {verifyError && <p className="mt-3 text-sm text-red-600 bg-red-50 px-3 py-2 rounded-xl">{verifyError}</p>}
+              </div>
+
+              {verifyResult && (
+                <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                  <div className={`px-6 py-4 border-2 rounded-t-2xl ${verifyStatusColor(verifyResult.status)}`}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="font-black text-xl">{verifyResult.driver_name}</h3>
+                        <p className="text-sm opacity-80">NIC: {verifyResult.nic} · Phone: {verifyResult.phone}</p>
+                      </div>
+                      <div className="text-right">
+                        <span className={`inline-block px-3 py-1 rounded-full text-sm font-bold border ${verifyStatusColor(verifyResult.status)} capitalize`}>{verifyResult.status}</span>
+                        <p className="text-sm font-bold mt-1">{verifyResult.penaltyPoints} / 12 pts</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="p-5">
+                    <div className="grid grid-cols-3 gap-4 mb-5">
+                      {[
+                        { label: 'Total Fines', value: verifyResult.totalFines },
+                        { label: 'Paid', value: verifyResult.finesPaid },
+                        { label: 'Unpaid', value: verifyResult.finesUnpaid },
+                      ].map(s => (
+                        <div key={s.label} className="text-center bg-gray-50 rounded-xl p-3">
+                          <p className="text-2xl font-black text-blue-950">{s.value}</p>
+                          <p className="text-xs text-gray-500">{s.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <h4 className="font-bold text-blue-950 mb-3 text-sm">Violation History</h4>
+                    <div className="space-y-2">
+                      {verifyResult.violations?.map((v: any, i: number) => (
+                        <div key={i} className="flex items-center justify-between px-4 py-2.5 bg-gray-50 rounded-xl">
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{v.violation_name}</p>
+                            <p className="text-xs text-gray-400">{v.recorded_at ? new Date(v.recorded_at).toLocaleDateString() : ''}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-sm font-bold text-red-600">LKR {(v.fine_amount || 0).toLocaleString()}</p>
+                            <span className={`text-xs px-2 py-0.5 rounded-full ${statusColor(v.status)}`}>{v.status}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* DISPUTES TAB */}
+          {tab === 'disputes' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100">
+                  <h2 className="font-bold text-blue-950">Disputed Fines ({disputedFines.length})</h2>
+                  <p className="text-xs text-gray-500 mt-0.5">Citizens who have disputed their fines</p>
+                </div>
+                {finesLoading ? (
+                  <div className="flex justify-center py-16"><div className="w-8 h-8 border-4 border-blue-950 border-t-transparent rounded-full animate-spin" /></div>
+                ) : disputedFines.length === 0 ? (
+                  <div className="text-center py-16">
+                    <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <p className="text-gray-500 font-medium">No disputed fines</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-50">
+                    {disputedFines.map((f: any) => (
+                      <div key={f._id} className="px-5 py-4 hover:bg-gray-50">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <p className="font-semibold text-gray-900">{f.driver_name}</p>
+                            <p className="text-xs text-gray-500 mt-0.5">NIC: {f.nic} · Vehicle: {f.vehicle_number}</p>
+                            <p className="text-xs text-gray-600 mt-1">{f.violation_name || 'Violation'}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-bold text-red-600">LKR {(f.fine_amount || 0).toLocaleString()}</p>
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-medium">Disputed</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* PERFORMANCE TAB */}
+          {tab === 'performance' && (
+            <div className="space-y-5">
+              {overviewLoading ? (
+                <div className="flex justify-center py-20"><div className="w-10 h-10 border-4 border-blue-950 border-t-transparent rounded-full animate-spin" /></div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    {[
+                      { label: 'Total Fines Issued', value: metrics?.totalFinesCount ?? 0, color: 'border-blue-500' },
+                      { label: 'Total Revenue', value: `LKR ${((metrics?.totalAmount || 0) / 1000).toFixed(0)}K`, color: 'border-green-500' },
+                      { label: 'This Week', value: metrics?.weekFines ?? 0, color: 'border-purple-500' },
+                      { label: "Today's Fines", value: metrics?.todayFines ?? 0, color: 'border-yellow-500' },
+                      { label: "Today's Revenue", value: `LKR ${(metrics?.todayAmount || 0).toLocaleString()}`, color: 'border-orange-500' },
+                      { label: 'Pending Review', value: metrics?.pendingReview ?? 0, color: 'border-red-500' },
+                    ].map((s, i) => (
+                      <div key={i} className={`bg-white rounded-2xl p-5 shadow-sm border-l-4 ${s.color}`}>
+                        <p className="text-xs text-gray-500">{s.label}</p>
+                        <p className="text-2xl font-black text-blue-950 mt-1">{s.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="bg-white rounded-2xl shadow-sm p-6">
+                    <h3 className="font-bold text-blue-950 mb-4">Violation Breakdown</h3>
+                    {fines.length === 0 ? (
+                      <p className="text-gray-400 text-sm text-center py-6">Load records tab first to see breakdown.</p>
+                    ) : (
+                      <div className="space-y-3">
+                        {Object.entries(
+                          fines.reduce((acc: any, f) => {
+                            const n = f.violation_name || 'Unknown';
+                            acc[n] = (acc[n] || 0) + 1;
+                            return acc;
+                          }, {})
+                        ).sort(([, a]: any, [, b]: any) => b - a).slice(0, 8).map(([name, count]: any) => (
+                          <div key={name} className="flex items-center gap-3">
+                            <span className="text-sm text-gray-700 w-44 truncate">{name}</span>
+                            <div className="flex-1 bg-gray-100 rounded-full h-2">
+                              <div className="bg-blue-950 rounded-full h-2" style={{ width: `${Math.min(100, (count / fines.length) * 100)}%` }} />
+                            </div>
+                            <span className="text-sm font-bold text-blue-950 w-8 text-right">{count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* PAYMENTS TAB */}
+          {tab === 'payments' && (
+            <div className="space-y-4">
+              {/* Filter Tabs */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {(['pending_review', 'approved', 'rejected', 'all'] as const).map(f => (
+                  <button
+                    key={f}
+                    onClick={() => { setPaymentsFilter(f); fetchPayments(f); }}
+                    className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${paymentsFilter === f ? 'bg-blue-950 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}
+                  >
+                    {f === 'pending_review' ? 'Pending Review' : f === 'all' ? 'All' : f.charAt(0).toUpperCase() + f.slice(1)}
+                    {f === 'pending_review' && payments.filter(p => p.approval_status === 'pending_review').length > 0 && paymentsFilter !== 'pending_review' && (
+                      <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 text-xs font-bold bg-orange-500 text-white rounded-full">{payments.filter(p => p.approval_status === 'pending_review').length}</span>
+                    )}
+                  </button>
+                ))}
+                <button onClick={() => fetchPayments()} className="ml-auto px-4 py-2 text-xs font-semibold text-blue-600 hover:underline">Refresh</button>
+              </div>
+
+              {paymentMsg.text && (
+                <div className={`px-4 py-3 rounded-xl text-sm font-medium ${paymentMsg.type === 'success' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                  {paymentMsg.text}
+                </div>
+              )}
+
+              <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                  <div>
+                    <h2 className="font-bold text-blue-950">GovPay Payment Approvals ({payments.length})</h2>
+                    <p className="text-xs text-gray-500 mt-0.5">Review bank transfer payments submitted by citizens for your fines</p>
+                  </div>
+                </div>
+
+                {paymentsLoading ? (
+                  <div className="flex justify-center py-16"><div className="w-8 h-8 border-4 border-blue-950 border-t-transparent rounded-full animate-spin" /></div>
+                ) : payments.length === 0 ? (
+                  <div className="text-center py-16">
+                    <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                    <p className="text-gray-400 text-sm">No payments in this category</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-50">
+                    {payments.map((p: any) => (
+                      <div key={p._id} className="px-5 py-5 hover:bg-gray-50">
+                        {/* Payment Header */}
+                        <div className="flex items-start justify-between mb-3">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <span className="font-mono text-xs font-bold text-blue-950 bg-blue-50 px-2 py-0.5 rounded-lg">{p.govpay_reference}</span>
+                              <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
+                                p.approval_status === 'pending_review' ? 'bg-orange-100 text-orange-700' :
+                                p.approval_status === 'approved' ? 'bg-green-100 text-green-700' :
+                                'bg-red-100 text-red-700'
+                              }`}>
+                                {p.approval_status === 'pending_review' ? 'Pending Review' : p.approval_status === 'approved' ? 'Approved' : 'Rejected'}
+                              </span>
+                            </div>
+                            <p className="text-sm font-semibold text-gray-900">{p.fine?.driver_name || '—'}</p>
+                            <p className="text-xs text-gray-500">NIC: {p.fine?.nic || '—'} · Vehicle: {p.fine?.vehicle_number || '—'}</p>
+                          </div>
+                          <div className="text-right flex-shrink-0">
+                            <p className="font-black text-lg text-green-600">LKR {(p.amount || 0).toLocaleString()}</p>
+                            <p className="text-xs text-gray-400">{p.submitted_at ? new Date(p.submitted_at).toLocaleDateString('en-LK', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}</p>
+                          </div>
+                        </div>
+
+                        {/* Payment Details Grid */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-3 text-xs bg-gray-50 rounded-xl p-3">
+                          <div>
+                            <p className="text-gray-400 font-semibold uppercase tracking-wide mb-0.5">Violation</p>
+                            <p className="text-gray-800 font-medium">{p.fine?.violation_name || '—'}</p>
+                          </div>
+                          <div>
+                            <p className="text-gray-400 font-semibold uppercase tracking-wide mb-0.5">Bank Transfer Ref</p>
+                            <p className="font-mono text-gray-800 font-bold">{p.payment_proof_reference || <span className="italic text-gray-400">Not submitted yet</span>}</p>
+                          </div>
+                          <div>
+                            <p className="text-gray-400 font-semibold uppercase tracking-wide mb-0.5">Paid To</p>
+                            <p className="text-gray-800">{p.department_bank_account?.bank_name || '—'} · {p.department_bank_account?.account_number || '—'}</p>
+                          </div>
+                        </div>
+
+                        {/* Rejection reason (if rejected) */}
+                        {p.approval_status === 'rejected' && p.rejection_reason && (
+                          <div className="bg-red-50 border border-red-200 rounded-xl px-3 py-2 mb-3 text-xs text-red-700">
+                            <span className="font-semibold">Rejection Reason: </span>{p.rejection_reason}
+                          </div>
+                        )}
+
+                        {/* Actions (only for pending_review) */}
+                        {p.approval_status === 'pending_review' && p.payment_proof_reference && (
+                          <div className="space-y-2">
+                            {rejectingId === p._id ? (
+                              <div className="space-y-2">
+                                <input
+                                  type="text"
+                                  placeholder="Rejection reason (required)..."
+                                  value={rejectReason}
+                                  onChange={e => setRejectReason(e.target.value)}
+                                  className="w-full px-3 py-2 border border-red-200 rounded-xl text-sm focus:outline-none focus:border-red-400"
+                                />
+                                <div className="flex gap-2">
+                                  <button
+                                    onClick={() => reviewPayment(p._id, 'reject', rejectReason)}
+                                    disabled={!rejectReason.trim() || paymentActionLoading === p._id}
+                                    className="flex-1 py-2 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 disabled:opacity-50"
+                                  >
+                                    {paymentActionLoading === p._id ? 'Rejecting...' : 'Confirm Reject'}
+                                  </button>
+                                  <button onClick={() => { setRejectingId(''); setRejectReason(''); }} className="px-4 py-2 text-sm text-gray-500 border border-gray-200 rounded-xl hover:bg-gray-100">Cancel</button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex gap-2">
+                                <button
+                                  onClick={() => reviewPayment(p._id, 'approve')}
+                                  disabled={paymentActionLoading === p._id}
+                                  className="flex-1 py-2.5 bg-green-600 text-white text-sm font-bold rounded-xl hover:bg-green-700 disabled:opacity-50 flex items-center justify-center gap-2"
+                                >
+                                  {paymentActionLoading === p._id ? (
+                                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                  ) : (
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                    </svg>
+                                  )}
+                                  Approve Payment
+                                </button>
+                                <button
+                                  onClick={() => { setRejectingId(p._id); setPaymentMsg({ type: '', text: '' }); }}
+                                  className="flex-1 py-2.5 border-2 border-red-200 text-red-600 text-sm font-bold rounded-xl hover:bg-red-50 flex items-center justify-center gap-2"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                  </svg>
+                                  Reject
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {p.approval_status === 'pending_review' && !p.payment_proof_reference && (
+                          <div className="bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 text-xs text-yellow-700">
+                            Citizen has not yet submitted their bank transfer reference. Awaiting submission.
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* PROFILE TAB */}
+          {tab === 'profile' && (
+            <div className="max-w-2xl mx-auto space-y-5">
+
+              {/* Identity — read-only */}
+              <div className="bg-white rounded-2xl shadow-sm p-6">
+                <h2 className="text-sm font-bold text-blue-950 mb-1">Identity Information</h2>
+                <p className="text-xs text-gray-400 mb-4">These fields are locked and cannot be changed after registration</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[
+                    { label: 'Full Name',    value: profileForm.name },
+                    { label: 'Email',        value: profileForm.email },
+                    { label: 'NIC Number',   value: profileForm.nic },
+                    { label: 'Department',   value: profileForm.department },
+                    { label: 'Branch / Station', value: profileForm.branch },
+                  ].map(f => (
+                    <div key={f.label}>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">{f.label}</label>
+                      <div className="w-full px-3 py-2.5 bg-gray-100 rounded-xl text-sm text-gray-500 flex items-center justify-between">
+                        <span className="truncate">{f.value || '—'}</span>
+                        <span className="ml-2 text-xs bg-gray-200 text-gray-400 px-1.5 py-0.5 rounded-full flex-shrink-0">locked</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Editable: Phone + Bank Account */}
+              <div className="bg-white rounded-2xl shadow-sm p-6">
+                <h2 className="text-sm font-bold text-blue-950 mb-1">Contact &amp; Bank Account</h2>
+                <p className="text-xs text-gray-400 mb-4">Update your phone number and GovPay bank account details</p>
+                {profileMsg.text && (
+                  <div className={`mb-4 px-4 py-3 rounded-xl text-sm font-medium ${profileMsg.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{profileMsg.text}</div>
+                )}
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Phone Number</label>
+                    <input
+                      type="tel"
+                      value={profilePhone}
+                      onChange={e => setProfilePhone(e.target.value)}
+                      placeholder="e.g. 0771234567"
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950"
+                    />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-gray-700 mb-2">Department Bank Account <span className="text-gray-400 font-normal">(for GovPay fine collection)</span></p>
+                    <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        { key: 'bank_name',       label: 'Bank Name',      placeholder: 'e.g. Bank of Ceylon' },
+                        { key: 'account_number',  label: 'Account Number', placeholder: 'e.g. 8001234567' },
+                        { key: 'account_holder',  label: 'Account Holder', placeholder: 'e.g. Traffic Police — Colombo' },
+                        { key: 'branch',          label: 'Bank Branch',    placeholder: 'e.g. Colombo Fort' },
+                      ].map(f => (
+                        <div key={f.key}>
+                          <label className="block text-xs font-semibold text-gray-500 mb-1">{f.label}</label>
+                          <input
+                            type="text"
+                            value={(profileBankAccount as any)[f.key]}
+                            onChange={e => setProfileBankAccount(prev => ({ ...prev, [f.key]: e.target.value }))}
+                            placeholder={f.placeholder}
+                            className="w-full px-3 py-2 border border-gray-200 bg-white rounded-xl text-sm focus:outline-none focus:border-blue-950"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <button onClick={submitProfile} disabled={profileLoading} className="mt-4 px-6 py-2.5 bg-blue-950 text-white font-bold rounded-xl hover:bg-blue-900 transition-colors disabled:opacity-60 text-sm">
+                  {profileLoading ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+
+              {/* Change Password */}
+              <div className="bg-white rounded-2xl shadow-sm p-6">
+                <h2 className="text-sm font-bold text-blue-950 mb-1">Change Password</h2>
+                <p className="text-xs text-gray-400 mb-4">Update your login password</p>
+                {pwMsg.text && (
+                  <div className={`mb-4 px-4 py-3 rounded-xl text-sm font-medium ${pwMsg.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{pwMsg.text}</div>
+                )}
+                <div className="space-y-3">
+                  {[
+                    { key: 'currentPassword', label: 'Current Password' },
+                    { key: 'newPassword', label: 'New Password' },
+                    { key: 'confirmPassword', label: 'Confirm New Password' },
+                  ].map(f => (
+                    <div key={f.key}>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">{f.label}</label>
+                      <input
+                        type="password"
+                        value={(pwForm as any)[f.key]}
+                        onChange={e => setPwForm(prev => ({ ...prev, [f.key]: e.target.value }))}
+                        className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <button onClick={submitPassword} disabled={pwLoading} className="mt-4 px-6 py-2.5 bg-blue-950 text-white font-bold rounded-xl hover:bg-blue-900 transition-colors disabled:opacity-60 text-sm">
+                  {pwLoading ? 'Changing...' : 'Change Password'}
+                </button>
+              </div>
+            </div>
+          )}
+
+        </div>
+      </main>
+    </div>
+  );
 }

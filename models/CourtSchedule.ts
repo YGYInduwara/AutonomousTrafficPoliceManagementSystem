@@ -12,7 +12,10 @@ export interface ICourtSchedule extends Document {
   hearing_date: Date;
   hearing_time: string;
   hearing_type: 'initial' | 'follow_up' | 'final' | 'appeal';
-  status: 'scheduled' | 'in_progress' | 'adjourned' | 'completed' | 'cancelled';
+  status: 'scheduled' | 'in_progress' | 'adjourned' | 'completed' | 'cancelled' | 'declined';
+  duration_hours: number;
+  availability_id?: mongoose.Types.ObjectId;
+  decline_reason?: string;
   notes?: string;
   adjournment_reason?: string;
   next_hearing_date?: Date;
@@ -81,9 +84,24 @@ const CourtScheduleSchema = new Schema<ICourtSchedule>(
     },
     status: {
       type: String,
-      enum: ['scheduled', 'in_progress', 'adjourned', 'completed', 'cancelled'],
+      enum: ['scheduled', 'in_progress', 'adjourned', 'completed', 'cancelled', 'declined'],
       default: 'scheduled',
       index: true,
+    },
+    duration_hours: {
+      type: Number,
+      default: 2,
+      min: 1,
+      max: 8,
+    },
+    availability_id: {
+      type: Schema.Types.ObjectId,
+      ref: 'CourtAvailability',
+      default: undefined,
+    },
+    decline_reason: {
+      type: String,
+      default: undefined,
     },
     notes: {
       type: String,
