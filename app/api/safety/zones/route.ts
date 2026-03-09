@@ -1,13 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
-import Fine from '@/models/Fine';
 import DutyAssignment from '@/models/DutyAssignment';
 import EmergencyAlert from '@/models/EmergencyAlert';
+import { POLICE_STATIONS } from '@/lib/policeStations';
 import { verifyToken } from '@/lib/auth';
+
+// Incident severity weight — higher = more dangerous
+const INCIDENT_WEIGHT: Record<string, number> = {
+  rape:             10,
+  robbery:           8,
+  kidnapping:        8,
+  assault:           6,
+  harassment:        5,
+  traffic_accident:  3,
+  vandalism:         2,
+  other:             1,
+};
 
 // GET /api/safety/zones
 // Returns all zone data for the Sri Lanka safety map:
-//   - fine_clusters: fines grouped into ~1km grid cells with a risk colour
+//   - sos_clusters: SOS alerts grouped into ~1km grid cells with a risk colour
 //   - high_risk_zones: active duty assignments flagged as high_risk_area
 //   - recent_alerts: unresolved citizen SOS alerts (admin/police only)
 export async function GET(request: NextRequest) {
@@ -20,28 +32,27 @@ export async function GET(request: NextRequest) {
     const decoded = verifyToken(token);
     if (!decoded) return NextResponse.json({ success: false, message: 'Invalid token' }, { status: 401 });
 
-    // ── Fine clusters (last 180 days) ──────────────────────────────────────
+    // ── SOS clusters (last 180 days) ───────────────────────────────────────
     const since = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000);
-    const fines = await Fine.find({
+    const alerts = await EmergencyAlert.find({
       latitude:  { $exists: true, $ne: null },
       longitude: { $exists: true, $ne: null },
-      recorded_at: { $gte: since },
-      is_deleted: { $ne: true },
+      createdAt: { $gte: since },
     })
-      .select('latitude longitude violation_name location_address')
+      .select('latitude longitude incident_type')
       .lean();
 
     // Group into ~1 km grid cells (2 decimal places ≈ 1.1 km)
     const cellMap = new Map<string, {
       lat: number; lng: number;
       count: number;
-      violation_names: Set<string>;
-      location?: string;
+      weight: number;
+      incident_types: Set<string>;
     }>();
 
-    for (const f of fines) {
-      const lat = parseFloat(f.latitude as string);
-      const lng = parseFloat(f.longitude as string);
+    for (const a of alerts) {
+      const lat = typeof a.latitude === 'number' ? a.latitude : parseFloat(a.latitude as string);
+      const lng = typeof a.longitude === 'number' ? a.longitude : parseFloat(a.longitude as string);
       if (isNaN(lat) || isNaN(lng)) continue;
       const key = `${lat.toFixed(2)}_${lng.toFixed(2)}`;
       if (!cellMap.has(key)) {
@@ -49,23 +60,27 @@ export async function GET(request: NextRequest) {
           lat: parseFloat(lat.toFixed(4)),
           lng: parseFloat(lng.toFixed(4)),
           count: 0,
-          violation_names: new Set(),
-          location: (f.location_address as string) || undefined,
+          weight: 0,
+          incident_types: new Set(),
         });
       }
       const cell = cellMap.get(key)!;
       cell.count++;
-      if (f.violation_name) cell.violation_names.add(f.violation_name as string);
+      const incidentType = (a.incident_type as string) || 'other';
+      cell.weight += INCIDENT_WEIGHT[incidentType] ?? 1;
+      cell.incident_types.add(incidentType);
     }
 
-    const fine_clusters = Array.from(cellMap.values()).map((c) => ({
+    const sos_clusters = Array.from(cellMap.values()).map((c) => ({
       lat: c.lat,
       lng: c.lng,
       count: c.count,
-      location: c.location,
-      violation_names: Array.from(c.violation_names).slice(0, 3),
-      // danger ≥5, caution 2-4, safe 1
-      risk_level: c.count >= 5 ? 'danger' : c.count >= 2 ? 'caution' : 'safe',
+      weight: c.weight,
+      incident_types: Array.from(c.incident_types),
+      // danger: weight≥15 or count≥5, caution: weight≥5 or count≥2, safe otherwise
+      risk_level: (c.weight >= 15 || c.count >= 5) ? 'danger'
+                : (c.weight >= 5  || c.count >= 2) ? 'caution'
+                : 'safe',
     }));
 
     // ── High-risk duty zones ────────────────────────────────────────────────
@@ -108,9 +123,20 @@ export async function GET(request: NextRequest) {
       }));
     }
 
+    // ── Police stations (always returned, for all authenticated roles) ───────
+    const police_stations = POLICE_STATIONS.map((ps) => ({
+      id: ps.id,
+      name: ps.name,
+      division: ps.division,
+      lat: ps.lat,
+      lng: ps.lng,
+      phone_mobile: ps.phone_mobile,
+      phone_office: ps.phone_office,
+    }));
+
     return NextResponse.json({
       success: true,
-      data: { fine_clusters, high_risk_zones, recent_alerts },
+      data: { sos_clusters, high_risk_zones, recent_alerts, police_stations },
     });
   } catch (error) {
     console.error('GET /api/safety/zones error:', error);

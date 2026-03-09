@@ -1,28 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import EmergencyAlert from '@/models/EmergencyAlert';
-import DutyAssignment from '@/models/DutyAssignment';
 import Notification from '@/models/Notification';
 import User from '@/models/User';
+import { nearestStation } from '@/lib/policeStations';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
 
-// Haversine — km
-function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 // POST /api/safety/emergency
-// Citizen sends SOS. Finds nearest on-duty officer and creates an EmergencyAlert.
-// Also pushes in-app notifications to both the citizen and the officer.
+// Citizen sends SOS. Finds nearest police station and creates an EmergencyAlert.
+// Sends an in-app notification back to the citizen confirming the station.
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
@@ -38,13 +25,16 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { latitude, longitude, description } = body;
+    const { latitude, longitude, description, incident_type } = body;
 
     if (typeof latitude !== 'number' || typeof longitude !== 'number') {
       return NextResponse.json({ success: false, message: 'latitude and longitude are required numbers' }, { status: 400 });
     }
 
-    // Rate-limit: citizen cannot have more than 1 pending/dispatched alert at a time
+    const VALID_INCIDENT_TYPES = ['robbery', 'rape', 'harassment', 'assault', 'traffic_accident', 'kidnapping', 'vandalism', 'other'];
+    const resolvedIncidentType = VALID_INCIDENT_TYPES.includes(incident_type) ? incident_type : 'other';
+
+    // Rate-limit: citizen cannot have more than 1 active alert at a time
     const existing = await EmergencyAlert.findOne({
       citizen_id: new mongoose.Types.ObjectId(decoded.userId),
       status: { $in: ['pending', 'dispatched'] },
@@ -56,37 +46,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Fetch actor details
+    // Citizen details
     const citizen = await User.findById(decoded.userId).lean() as any;
-    const citizenName  = citizen?.name ?? 'Citizen';
+    const citizenName  = citizen?.name  ?? 'Citizen';
     const citizenPhone = citizen?.phone ?? undefined;
 
-    // --- Find nearest on-duty officer ---
-    const now = new Date();
-    const onDutyAssignments = await DutyAssignment.find({
-      duty_start_time: { $lte: now },
-      duty_end_time:   { $gte: now },
-      latitude:  { $exists: true, $ne: null },
-      longitude: { $exists: true, $ne: null },
-    }).lean();
+    // Find the nearest police station using haversine
+    const station = nearestStation(latitude, longitude);
 
-    // Sort by distance to citizen
-    const sorted = onDutyAssignments
-      .map((d) => ({
-        ...d,
-        distKm: haversineKm(
-          latitude,
-          longitude,
-          parseFloat(d.latitude as string),
-          parseFloat(d.longitude as string)
-        ),
-      }))
-      .filter((d) => !isNaN(d.distKm))
-      .sort((a, b) => a.distKm - b.distKm);
-
-    const nearest = sorted[0] ?? null;
-
-    // Create the alert
+    // Create the alert — always dispatched since we always have a station
     const alert = await EmergencyAlert.create({
       citizen_id:    new mongoose.Types.ObjectId(decoded.userId),
       citizen_name:  citizenName,
@@ -94,46 +62,38 @@ export async function POST(request: NextRequest) {
       latitude,
       longitude,
       description: description || undefined,
-      status: nearest ? 'dispatched' : 'pending',
-      assigned_officer_id:   nearest ? nearest.officer_id : undefined,
-      assigned_officer_name: nearest ? nearest.officer_name : undefined,
-      assigned_officer_phone: nearest ? nearest.officer_phone : undefined,
-      dispatched_at: nearest ? new Date() : undefined,
+      incident_type: resolvedIncidentType,
+      status: 'dispatched',
+      assigned_station_id:           station.id,
+      assigned_station_name:         station.name,
+      assigned_station_division:     station.division,
+      assigned_station_phone_mobile: station.phone_mobile,
+      assigned_station_phone_office: station.phone_office,
+      assigned_station_dist_km:      station.distKm,
+      dispatched_at: new Date(),
     });
 
-    // Notify citizen
+    // Notify citizen with station details
     await Notification.create({
       user_id: new mongoose.Types.ObjectId(decoded.userId),
       type: 'emergency_dispatched',
-      title: nearest ? 'Emergency — Officer Dispatched' : 'Emergency — Alert Pending',
-      body: nearest
-        ? `Your SOS has been received. Officer ${nearest.officer_name} has been notified and is nearest to you (${nearest.distKm.toFixed(1)} km away).`
-        : 'Your SOS alert has been logged. No on-duty officer with a known location was found at this moment. Please call 119.',
+      title: 'Emergency — Nearest Station Notified',
+      body: `Your SOS has been routed to ${station.name} Police Station (${station.division} Division), approximately ${station.distKm} km from your location. Call them directly: ${station.phone_mobile}${station.phone_office ? ' / ' + station.phone_office : ''}.`,
       emergency_alert_id: alert._id as mongoose.Types.ObjectId,
     });
-
-    // Notify the officer if found
-    if (nearest) {
-      await Notification.create({
-        user_id: nearest.officer_id,
-        type: 'sos_received',
-        title: 'EMERGENCY — Citizen SOS',
-        body: `Citizen ${citizenName} has sent an SOS at coordinates (${latitude.toFixed(5)}, ${longitude.toFixed(5)})${description ? ': ' + description : ''}. Please respond immediately.`,
-        emergency_alert_id: alert._id as mongoose.Types.ObjectId,
-      });
-    }
 
     return NextResponse.json(
       {
         success: true,
-        message: nearest
-          ? `Emergency alert sent. Officer ${nearest.officer_name} has been notified.`
-          : 'Emergency alert logged. No nearby on-duty officer found. Please call 119.',
+        message: `Emergency alert sent. ${station.name} Police Station (${station.distKm} km away) has been notified.`,
         data: {
           alert_id: alert._id,
-          status: alert.status,
-          assigned_officer_name: alert.assigned_officer_name,
-          assigned_officer_phone: alert.assigned_officer_phone,
+          status:   alert.status,
+          assigned_station_name:         station.name,
+          assigned_station_division:     station.division,
+          assigned_station_phone_mobile: station.phone_mobile,
+          assigned_station_phone_office: station.phone_office,
+          assigned_station_dist_km:      station.distKm,
         },
       },
       { status: 201 }
@@ -162,12 +122,8 @@ export async function GET(request: NextRequest) {
     let query: Record<string, unknown> = {};
 
     if (decoded.role === 'user') {
-      // Citizens see only their own alerts
       query.citizen_id = new mongoose.Types.ObjectId(decoded.userId);
-    } else if (decoded.role === 'police') {
-      // Officers see alerts assigned to them
-      query.assigned_officer_id = new mongoose.Types.ObjectId(decoded.userId);
-    } else if (!['admin', 'court_staff'].includes(decoded.role)) {
+    } else if (!['admin', 'police', 'court_staff'].includes(decoded.role)) {
       return NextResponse.json({ success: false, message: 'Permission denied' }, { status: 403 });
     }
 

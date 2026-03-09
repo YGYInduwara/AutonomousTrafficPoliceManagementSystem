@@ -23,18 +23,22 @@ interface AlertRecord {
   latitude: number;
   longitude: number;
   description?: string;
-  assigned_officer_name?: string;
-  assigned_officer_phone?: string;
+  incident_type?: string;
+  assigned_station_name?: string;
+  assigned_station_division?: string;
+  assigned_station_phone_mobile?: string;
+  assigned_station_phone_office?: string;
+  assigned_station_dist_km?: number;
   createdAt: string;
   resolved_at?: string;
 }
 
-interface FineCluster {
+interface SosCluster {
   lat: number;
   lng: number;
   count: number;
-  location?: string;
-  violation_names: string[];
+  weight: number;
+  incident_types: string[];
   risk_level: RiskLevel;
 }
 
@@ -76,6 +80,18 @@ const RISK_CONFIG: Record<RiskLevel, { label: string; bg: string; border: string
   caution: { label: 'CAUTION', bg: 'bg-yellow-50', border: 'border-yellow-400', text: 'text-yellow-700', color: '#f59e0b' },
   danger:  { label: 'DANGER',  bg: 'bg-red-50',    border: 'border-red-500',   text: 'text-red-700',   color: '#ef4444' },
 };
+
+// Incident type definitions for the SOS selector
+const INCIDENT_TYPES: { id: string; label: string; icon: string; color: string }[] = [
+  { id: 'robbery',          label: 'Robbery',          icon: '🔫', color: 'border-red-500   bg-red-50   text-red-700'    },
+  { id: 'rape',             label: 'Rape',             icon: '🚨', color: 'border-red-700   bg-red-100  text-red-900'    },
+  { id: 'harassment',       label: 'Harassment',       icon: '⚠️',  color: 'border-orange-500 bg-orange-50 text-orange-700' },
+  { id: 'assault',          label: 'Assault',          icon: '🤜',  color: 'border-orange-600 bg-orange-100 text-orange-800' },
+  { id: 'kidnapping',       label: 'Kidnapping',       icon: '🔒', color: 'border-purple-600 bg-purple-50 text-purple-800' },
+  { id: 'traffic_accident', label: 'Traffic Accident', icon: '🚗', color: 'border-yellow-500 bg-yellow-50 text-yellow-700' },
+  { id: 'vandalism',        label: 'Vandalism',        icon: '🪓', color: 'border-gray-500   bg-gray-50  text-gray-700'   },
+  { id: 'other',            label: 'Other',            icon: '📢', color: 'border-gray-400   bg-gray-50  text-gray-600'   },
+];
 
 const STATUS_BADGE: Record<string, string> = {
   pending:    'bg-yellow-100 text-yellow-800',
@@ -122,13 +138,14 @@ export default function SafetyHubPage() {
   const zoneTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Map zones
-  const [fineClusters, setFineClusters]     = useState<FineCluster[]>([]);
-  const [highRiskZones, setHighRiskZones]   = useState<HighRiskZone[]>([]);
-  const [mapLoading, setMapLoading]         = useState(false);
+  const [sosClusters, setSosClusters]     = useState<SosCluster[]>([]);
+  const [highRiskZones, setHighRiskZones] = useState<HighRiskZone[]>([]);
+  const [mapLoading, setMapLoading]       = useState(false);
 
   // SOS
-  const [sosDesc, setSosDesc]         = useState('');
-  const [sosLoading, setSosLoading]   = useState(false);
+  const [sosIncidentType, setSosIncidentType] = useState<string>('');
+  const [sosDesc, setSosDesc]                 = useState('');
+  const [sosLoading, setSosLoading]           = useState(false);
   const [sosResult, setSosResult]     = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [activeAlert, setActiveAlert] = useState<AlertRecord | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -225,7 +242,7 @@ export default function SafetyHubPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setFineClusters(data.data.fine_clusters  ?? []);
+        setSosClusters(data.data.sos_clusters      ?? []);
         setHighRiskZones(data.data.high_risk_zones ?? []);
       }
     } catch { /* silent */ }
@@ -243,13 +260,19 @@ export default function SafetyHubPage() {
       const res  = await fetch('/api/safety/emergency', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ latitude: coords.lat, longitude: coords.lng, description: sosDesc.trim() || undefined }),
+        body: JSON.stringify({
+          latitude: coords.lat,
+          longitude: coords.lng,
+          description: sosDesc.trim() || undefined,
+          incident_type: sosIncidentType || 'other',
+        }),
       });
       const data = await res.json();
       if (data.success) {
         setSosResult({ type: 'success', text: data.message });
         setActiveAlert(data.data);
         setSosDesc('');
+        setSosIncidentType('');
         fetchHistory();
       } else {
         setSosResult({ type: 'error', text: data.message });
@@ -372,7 +395,7 @@ export default function SafetyHubPage() {
           <div className="h-96 w-full px-2 pb-3">
             {token && (
               <SafetyMap
-                fineClusters={fineClusters}
+                sosClusters={sosClusters}
                 highRiskZones={highRiskZones}
                 citizenCoords={coords}
               />
@@ -380,8 +403,8 @@ export default function SafetyHubPage() {
           </div>
 
           <p className="text-xs text-gray-400 px-5 pb-3">
-            Showing {fineClusters.length} violation clusters and {highRiskZones.length} active patrol zones.
-            Data based on last 180 days of records.
+            Showing {sosClusters.length} incident hotspots and {highRiskZones.length} active patrol zones.
+            Based on SOS reports from the last 180 days.
           </p>
         </section>
 
@@ -480,16 +503,47 @@ export default function SafetyHubPage() {
 
           {activeAlert && (
             <div className="mb-4 rounded-lg bg-blue-50 border border-blue-200 p-4">
-              <p className="font-semibold text-blue-800 text-sm mb-1">
-                Active Alert — {activeAlert.status.toUpperCase()}
-              </p>
-              {activeAlert.assigned_officer_name && (
-                <p className="text-sm text-blue-700">
-                  Officer: <strong>{activeAlert.assigned_officer_name}</strong>
-                  {activeAlert.assigned_officer_phone && ` · ${activeAlert.assigned_officer_phone}`}
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                <span className="inline-block w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse shrink-0" />
+                <p className="font-bold text-blue-800 text-sm">
+                  Active Alert — {activeAlert.status.toUpperCase()}
                 </p>
+                {activeAlert.incident_type && (
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-200">
+                    {INCIDENT_TYPES.find(i => i.id === activeAlert.incident_type)?.icon ?? ''}{' '}
+                    {INCIDENT_TYPES.find(i => i.id === activeAlert.incident_type)?.label ?? activeAlert.incident_type}
+                  </span>
+                )}
+              </div>
+              {activeAlert.assigned_station_name && (
+                <div className="bg-white rounded-lg border border-blue-100 px-3 py-2 mb-2 space-y-0.5">
+                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">Nearest Police Station</p>
+                  <p className="font-bold text-blue-800">{activeAlert.assigned_station_name}</p>
+                  {activeAlert.assigned_station_division && (
+                    <p className="text-xs text-gray-500">{activeAlert.assigned_station_division} Division</p>
+                  )}
+                  {activeAlert.assigned_station_dist_km !== undefined && (
+                    <p className="text-xs text-gray-500">{activeAlert.assigned_station_dist_km} km from your location</p>
+                  )}
+                  <div className="flex gap-3 mt-1 flex-wrap">
+                    {activeAlert.assigned_station_phone_mobile && (
+                      <a href={`tel:${activeAlert.assigned_station_phone_mobile}`}
+                        className="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1">
+                        <Icon d={P.phone} className="w-3.5 h-3.5" />
+                        {activeAlert.assigned_station_phone_mobile}
+                      </a>
+                    )}
+                    {activeAlert.assigned_station_phone_office && (
+                      <a href={`tel:${activeAlert.assigned_station_phone_office}`}
+                        className="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1">
+                        <Icon d={P.phone} className="w-3.5 h-3.5" />
+                        {activeAlert.assigned_station_phone_office}
+                      </a>
+                    )}
+                  </div>
+                </div>
               )}
-              <p className="text-xs text-blue-600 mt-1">Sent: {formatDate(activeAlert.createdAt)}</p>
+              <p className="text-xs text-blue-600">Sent: {formatDate(activeAlert.createdAt)}</p>
               <button
                 onClick={() => cancelAlert(activeAlert._id)}
                 disabled={cancelLoading}
@@ -507,6 +561,34 @@ export default function SafetyHubPage() {
                   Enable location tracking above before sending an SOS.
                 </p>
               )}
+
+              {/* Incident Type Selector */}
+              <div className="mb-4">
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                  Select Incident Type <span className="text-red-500">*</span>
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {INCIDENT_TYPES.map((inc) => (
+                    <button
+                      key={inc.id}
+                      onClick={() => setSosIncidentType(sosIncidentType === inc.id ? '' : inc.id)}
+                      disabled={!coords || sosLoading}
+                      className={`flex flex-col items-center gap-1 px-2 py-2.5 rounded-xl border-2 text-xs font-semibold transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
+                        sosIncidentType === inc.id
+                          ? inc.color + ' ring-2 ring-offset-1 ring-current shadow-md scale-105'
+                          : 'border-gray-200 bg-white text-gray-600 hover:border-gray-400'
+                      }`}
+                    >
+                      <span className="text-xl leading-none">{inc.icon}</span>
+                      <span>{inc.label}</span>
+                    </button>
+                  ))}
+                </div>
+                {!sosIncidentType && (
+                  <p className="text-xs text-gray-400 mt-1.5">Tap an incident type to classify your emergency.</p>
+                )}
+              </div>
+
               <textarea
                 rows={2}
                 placeholder="Brief description of the emergency (optional)…"
@@ -517,10 +599,12 @@ export default function SafetyHubPage() {
               />
               <button
                 onClick={sendSOS}
-                disabled={!coords || sosLoading}
+                disabled={!coords || sosLoading || !sosIncidentType}
                 className="w-full py-3 rounded-xl font-bold text-white text-lg bg-red-600 hover:bg-red-700 active:scale-95 transition disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
               >
-                {sosLoading ? 'Sending SOS…' : 'SEND EMERGENCY SOS'}
+                {sosLoading ? 'Sending SOS…' : sosIncidentType
+                  ? `SEND SOS — ${INCIDENT_TYPES.find(i => i.id === sosIncidentType)?.label ?? ''}`
+                  : 'SELECT INCIDENT TYPE FIRST'}
               </button>
             </>
           )}
@@ -558,17 +642,33 @@ export default function SafetyHubPage() {
               {history.map((a) => (
                 <li key={a._id} className="py-3">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-mono text-gray-400">{formatDate(a.createdAt)}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-mono text-gray-400">{formatDate(a.createdAt)}</span>
+                      {a.incident_type && (
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                          {INCIDENT_TYPES.find(i => i.id === a.incident_type)?.icon ?? ''}{' '}
+                          {INCIDENT_TYPES.find(i => i.id === a.incident_type)?.label ?? a.incident_type}
+                        </span>
+                      )}
+                    </div>
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STATUS_BADGE[a.status]}`}>
                       {a.status.toUpperCase()}
                     </span>
                   </div>
                   {a.description && <p className="text-sm text-gray-700 mb-1">"{a.description}"</p>}
-                  {a.assigned_officer_name && (
-                    <p className="text-xs text-gray-500">
-                      Officer: {a.assigned_officer_name}
-                      {a.assigned_officer_phone && ` · ${a.assigned_officer_phone}`}
-                    </p>
+                  {a.assigned_station_name && (
+                    <div className="text-xs text-gray-600">
+                      <span className="font-semibold">{a.assigned_station_name}</span>
+                      {a.assigned_station_division && <span className="text-gray-400"> · {a.assigned_station_division}</span>}
+                      {a.assigned_station_dist_km !== undefined && <span className="text-gray-400"> · {a.assigned_station_dist_km} km</span>}
+                      {a.assigned_station_phone_mobile && (
+                        <span className="ml-1">·
+                          <a href={`tel:${a.assigned_station_phone_mobile}`} className="text-blue-600 hover:underline ml-1">
+                            {a.assigned_station_phone_mobile}
+                          </a>
+                        </span>
+                      )}
+                    </div>
                   )}
                   {a.resolved_at && (
                     <p className="text-xs text-green-700">Resolved: {formatDate(a.resolved_at)}</p>
@@ -588,10 +688,10 @@ export default function SafetyHubPage() {
             <Icon d={P.bell} className="w-4 h-4" /> How it works
           </p>
           <ul className="list-disc list-inside space-y-1 text-blue-700 text-xs">
-            <li>The map shows all recent traffic violation hotspots and active patrol zones across Sri Lanka.</li>
+            <li>The map shows SOS incident hotspots (robbery, assault, etc.) and active police patrol zones across Sri Lanka.</li>
             <li>Enable location tracking — your position is checked against live zone data every 30 seconds.</li>
-            <li>If you feel unsafe, press <strong>SEND EMERGENCY SOS</strong> to alert the nearest on-duty officer.</li>
-            <li>You receive an in-app notification once an officer is dispatched to your location.</li>
+            <li>Select an incident type, then press <strong>SEND SOS</strong> to alert the nearest police station instantly.</li>
+            <li>You receive an in-app notification with the station name and direct phone numbers.</li>
             <li>For life-threatening emergencies always call <strong>119</strong>.</li>
           </ul>
         </section>

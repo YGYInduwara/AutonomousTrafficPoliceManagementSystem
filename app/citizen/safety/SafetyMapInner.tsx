@@ -5,12 +5,12 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-interface FineCluster {
+interface SosCluster {
   lat: number;
   lng: number;
   count: number;
-  location?: string;
-  violation_names: string[];
+  weight: number;
+  incident_types: string[];
   risk_level: 'safe' | 'caution' | 'danger';
 }
 
@@ -23,7 +23,7 @@ interface HighRiskZone {
 }
 
 interface Props {
-  fineClusters: FineCluster[];
+  sosClusters: SosCluster[];
   highRiskZones: HighRiskZone[];
   citizenCoords: { lat: number; lng: number } | null;
 }
@@ -84,9 +84,21 @@ function makeYouIcon() {
   });
 }
 
-export default function SafetyMapInner({ fineClusters, highRiskZones, citizenCoords }: Props) {
-  const containerRef  = useRef<HTMLDivElement>(null);
-  const mapRef        = useRef<L.Map | null>(null);
+// Human-readable labels for incident types
+const INCIDENT_LABELS: Record<string, string> = {
+  robbery:          'Robbery',
+  rape:             'Rape',
+  harassment:       'Harassment',
+  assault:          'Assault',
+  kidnapping:       'Kidnapping',
+  traffic_accident: 'Traffic Accident',
+  vandalism:        'Vandalism',
+  other:            'Other',
+};
+
+export default function SafetyMapInner({ sosClusters, highRiskZones, citizenCoords }: Props) {
+  const containerRef     = useRef<HTMLDivElement>(null);
+  const mapRef           = useRef<L.Map | null>(null);
   const clusterLayerRef  = useRef<L.LayerGroup | null>(null);
   const patrolLayerRef   = useRef<L.LayerGroup | null>(null);
   const citizenLayerRef  = useRef<L.Marker | null>(null);
@@ -119,13 +131,13 @@ export default function SafetyMapInner({ fineClusters, highRiskZones, citizenCoo
     };
   }, []);
 
-  // Update fine cluster markers
+  // Update SOS cluster markers
   useEffect(() => {
     const layer = clusterLayerRef.current;
     if (!layer) return;
     layer.clearLayers();
 
-    for (const c of fineClusters) {
+    for (const c of sosClusters) {
       const color = RISK_COLOR[c.risk_level] ?? '#22c55e';
 
       // Draw a semi-transparent circle for the zone radius
@@ -143,23 +155,24 @@ export default function SafetyMapInner({ fineClusters, highRiskZones, citizenCoo
         icon: makeCircleIcon(color, c.risk_level === 'danger' ? 34 : c.risk_level === 'caution' ? 28 : 22),
       }).addTo(layer);
 
-      const label   = c.risk_level.toUpperCase();
-      const locText = c.location ? `<p class="text-gray-500 text-xs">${c.location}</p>` : '';
-      const vNames  = c.violation_names.length
-        ? `<p class="text-xs text-gray-600 mt-1">${c.violation_names.join(', ')}</p>`
+      const label      = c.risk_level.toUpperCase();
+      const incLabels  = c.incident_types
+        .map((t) => INCIDENT_LABELS[t] ?? t)
+        .join(', ');
+      const typesText  = incLabels
+        ? `<p style="font-size:11px;color:#4b5563;margin-top:4px">${incLabels}</p>`
         : '';
 
       marker.bindPopup(`
         <div style="min-width:160px">
           <strong style="color:${color}">${label} ZONE</strong>
-          ${locText}
-          <p class="text-xs mt-1"><b>${c.count}</b> violation${c.count !== 1 ? 's' : ''} (last 180 days)</p>
-          ${vNames}
-          <p class="text-xs text-gray-400 mt-1">${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}</p>
+          <p style="font-size:11px;margin-top:4px"><b>${c.count}</b> SOS report${c.count !== 1 ? 's' : ''} (last 180 days)</p>
+          ${typesText}
+          <p style="font-size:10px;color:#9ca3af;margin-top:4px">${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}</p>
         </div>
       `);
     }
-  }, [fineClusters]);
+  }, [sosClusters]);
 
   // Update patrol zone markers
   useEffect(() => {
