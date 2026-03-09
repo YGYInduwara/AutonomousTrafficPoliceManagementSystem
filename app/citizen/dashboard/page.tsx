@@ -811,42 +811,71 @@ export default function CitizenDashboard() {
 
                         {/* AI Match inline */}
                         {activePanel?.vaultId === v.vault_id && activePanel.type === 'ai' && (
-                          <div className="px-5 pb-4">
-                          <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
-                            <p className="text-xs font-bold text-blue-900 mb-2">AI Lawyer Match — {v.vault_id}</p>
-                            {panelAiError && (
-                              <p className="mb-2 text-xs text-red-600 bg-red-50 px-2 py-1.5 rounded-lg">{panelAiError}</p>
-                            )}
-                            <div className="flex gap-2 mb-2">
-                              <input type="number" placeholder="Max budget (LKR/hr)" value={panelBudget}
-                                onChange={e => setPanelBudget(e.target.value)}
-                                className="flex-1 px-3 py-2 border border-blue-200 rounded-lg text-xs focus:outline-none focus:border-blue-600 bg-white" />
-                              <button onClick={() => getAiInline(v)} disabled={panelAiLoading}
-                                className="px-4 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg disabled:opacity-60 transition-colors">
-                                {panelAiLoading ? 'Finding...' : 'Find'}
-                              </button>
-                              <button onClick={() => setActivePanel(null)}
-                                className="px-3 py-1.5 bg-white text-gray-600 text-xs font-semibold rounded-lg border border-gray-200 hover:bg-gray-50">
-                                ✕
-                              </button>
-                            </div>
-                            {panelAiResults.length > 0 && (
-                              <div className="space-y-1.5">
-                                {panelAiResults.map((r: any, i: number) => (
-                                  <div key={i} className="flex items-center justify-between px-3 py-2 bg-white rounded-lg border border-blue-100">
-                                    <div>
-                                      <p className="font-bold text-xs text-gray-900">#{r.rank} {r.name}</p>
-                                      <p className="text-xs text-gray-500 truncate max-w-xs">{r.explanation}</p>
-                                    </div>
-                                    <span className={`text-xs px-2 py-0.5 rounded-full font-bold
-                                      ${r.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                                      {Math.round(r.match_score)}%
-                                    </span>
-                                  </div>
-                                ))}
+                          <div className="px-5 pb-5">
+                            <div className="rounded-2xl overflow-hidden border border-blue-100 shadow-sm">
+                              {/* Panel header */}
+                              <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-3 flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <Icon d={P.ai} className="w-4 h-4 text-white" />
+                                  <span className="text-xs font-extrabold text-white tracking-wide">AI LAWYER MATCH</span>
+                                </div>
+                                <button onClick={() => setActivePanel(null)} className="text-white/70 hover:text-white text-sm font-bold">✕</button>
                               </div>
-                            )}
-                          </div>
+
+                              <div className="bg-blue-50 px-4 pt-3 pb-4">
+                                {panelAiError && (
+                                  <p className="mb-2 text-xs text-red-600 bg-red-50 border border-red-200 px-2 py-1.5 rounded-lg">{panelAiError}</p>
+                                )}
+                                <div className="flex gap-2 mb-3">
+                                  <input type="number" placeholder="Max budget (LKR/hr)" value={panelBudget}
+                                    onChange={e => setPanelBudget(e.target.value)}
+                                    className="flex-1 px-3 py-2 border border-blue-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white" />
+                                  <button onClick={() => getAiInline(v)} disabled={panelAiLoading}
+                                    className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl disabled:opacity-60 transition-colors flex items-center gap-1.5">
+                                    {panelAiLoading
+                                      ? <><div className="w-3 h-3 border border-white/40 border-t-white rounded-full animate-spin" /> Finding…</>
+                                      : 'Find'}
+                                  </button>
+                                </div>
+
+                                {panelAiResults.length > 0 && (
+                                  <div className="space-y-2">
+                                    {panelAiResults.map((r: any, i: number) => {
+                                      const medals   = ['🥇', '🥈', '🥉'];
+                                      const score    = Math.round(r.match_score);
+                                      const barColor = score >= 75 ? 'bg-green-500' : score >= 50 ? 'bg-yellow-400' : 'bg-red-400';
+                                      const initials = r.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase();
+                                      return (
+                                        <div key={i} className="bg-white rounded-xl p-3 shadow-sm border border-blue-50">
+                                          <div className="flex items-center gap-2">
+                                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-xs shrink-0">
+                                              {initials}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                              <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span>{medals[i] ?? `#${r.rank}`}</span>
+                                                <span className="font-extrabold text-xs text-gray-900">{r.name}</span>
+                                                <span className={`text-xs px-1.5 py-0.5 rounded-full font-bold ${r.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+                                                  {r.within_budget ? '✓' : '↑'}
+                                                </span>
+                                              </div>
+                                              <p className="text-xs text-gray-400 truncate">{r.specialization || 'General'}{r.hourlyRate ? ` · LKR ${r.hourlyRate.toLocaleString()}/hr` : ''}</p>
+                                            </div>
+                                            <span className={`text-xs font-extrabold shrink-0 ${score >= 75 ? 'text-green-600' : score >= 50 ? 'text-yellow-600' : 'text-red-500'}`}>
+                                              {score}%
+                                            </span>
+                                          </div>
+                                          {/* score bar */}
+                                          <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                            <div className={`h-full rounded-full ${barColor}`} style={{ width: `${score}%` }} />
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -984,47 +1013,93 @@ export default function CitizenDashboard() {
               )}
 
               {/* AI Recommendation */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div className="flex items-center gap-2 mb-1">
-                  <Icon d={P.ai} className="w-5 h-5 text-blue-600" />
-                  <h2 className="font-bold text-gray-900">AI Lawyer Recommendation</h2>
-                </div>
-                <p className="text-xs text-gray-500 mb-4">Get AI-powered lawyer suggestions based on your case.</p>
-                {aiError && <p className="mb-3 text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg border border-red-200">{aiError}</p>}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Select Case</label>
-                    <select value={aiVaultId} onChange={e => setAiVaultId(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 bg-white">
-                      <option value="">Choose a case...</option>
-                      {vaults.map((v: any) => <option key={v.vault_id} value={v.vault_id}>{v.vault_id} — {v.fine_id?.violation_name || 'Fine'}</option>)}
-                    </select>
+              <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl shadow-lg p-6">
+                {/* Header */}
+                <div className="flex items-center gap-3 mb-1">
+                  <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                    <Icon d={P.ai} className="w-5 h-5 text-white" />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Max Budget (LKR/hr)</label>
-                    <input type="number" placeholder="e.g. 5000" value={aiBudget} onChange={e => setAiBudget(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600" />
+                    <h2 className="font-extrabold text-white text-lg leading-tight">AI Lawyer Match</h2>
+                    <p className="text-blue-200 text-xs">Smart recommendations powered by AI</p>
                   </div>
                 </div>
-                <button onClick={getAiRecommendations} disabled={aiLoading}
-                  className="flex items-center gap-2 px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg disabled:opacity-60 text-sm transition-colors">
-                  {aiLoading ? <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> : <Icon d={P.ai} className="w-4 h-4" />}
-                  {aiLoading ? 'Finding...' : 'Find Best Lawyers'}
-                </button>
+
+                <div className="mt-4 bg-white/10 rounded-xl p-4 space-y-3">
+                  {aiError && (
+                    <p className="text-xs text-red-200 bg-red-500/20 border border-red-400/30 px-3 py-2 rounded-lg">{aiError}</p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-blue-100 mb-1.5 uppercase tracking-wider">Select Case</label>
+                      <select value={aiVaultId} onChange={e => setAiVaultId(e.target.value)}
+                        className="w-full px-3 py-2.5 bg-white/90 border border-white/20 rounded-xl text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-white/50">
+                        <option value="">Choose a case…</option>
+                        {vaults.map((v: any) => <option key={v.vault_id} value={v.vault_id}>{v.vault_id} — {v.fine_id?.violation_name || 'Fine'}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-blue-100 mb-1.5 uppercase tracking-wider">Max Budget (LKR/hr)</label>
+                      <input type="number" placeholder="e.g. 5000" value={aiBudget} onChange={e => setAiBudget(e.target.value)}
+                        className="w-full px-3 py-2.5 bg-white/90 border border-white/20 rounded-xl text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-white/50" />
+                    </div>
+                  </div>
+                  <button onClick={getAiRecommendations} disabled={aiLoading}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 bg-white text-blue-700 font-bold rounded-xl text-sm hover:bg-blue-50 disabled:opacity-60 transition-all shadow-sm">
+                    {aiLoading
+                      ? <><div className="w-4 h-4 border-2 border-blue-300 border-t-blue-700 rounded-full animate-spin" /> Analysing…</>
+                      : <><Icon d={P.ai} className="w-4 h-4" /> Find Best Lawyers</>}
+                  </button>
+                </div>
+
+                {/* Results */}
                 {aiResults.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    {aiResults.map((r: any, i: number) => (
-                      <div key={i} className="flex items-center justify-between px-4 py-3 bg-gray-50 rounded-lg border border-gray-100">
-                        <div>
-                          <p className="font-bold text-sm text-gray-900">#{r.rank} {r.name}</p>
-                          <p className="text-xs text-gray-500">{r.explanation}</p>
+                  <div className="mt-4 space-y-3">
+                    {aiResults.map((r: any, i: number) => {
+                      const medals = ['🥇', '🥈', '🥉'];
+                      const score  = Math.round(r.match_score);
+                      const barColor = score >= 75 ? 'bg-green-400' : score >= 50 ? 'bg-yellow-400' : 'bg-red-400';
+                      const initials = r.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase();
+                      const stars = Math.round(r.rating ?? 0);
+                      return (
+                        <div key={i} className="bg-white rounded-2xl p-4 shadow-sm">
+                          <div className="flex items-start gap-3">
+                            {/* Avatar */}
+                            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-sm shrink-0">
+                              {initials}
+                            </div>
+                            {/* Info */}
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-base">{medals[i] ?? `#${r.rank}`}</span>
+                                <span className="font-extrabold text-gray-900 text-sm">{r.name}</span>
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${r.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+                                  {r.within_budget ? '✓ In budget' : '↑ Over budget'}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 mt-0.5">
+                                {[1,2,3,4,5].map(s => (
+                                  <span key={s} className={`text-xs ${s <= stars ? 'text-amber-400' : 'text-gray-200'}`}>★</span>
+                                ))}
+                                <span className="text-xs text-gray-400 ml-1">{(r.rating ?? 0).toFixed(1)}</span>
+                                {r.hourlyRate && <span className="text-xs text-gray-400 ml-2">· LKR {r.hourlyRate.toLocaleString()}/hr</span>}
+                              </div>
+                              <p className="text-xs text-gray-500 mt-1 leading-relaxed">{r.explanation}</p>
+                            </div>
+                          </div>
+                          {/* Match score bar */}
+                          <div className="mt-3">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xs font-semibold text-gray-500">AI Match Score</span>
+                              <span className={`text-xs font-extrabold ${score >= 75 ? 'text-green-600' : score >= 50 ? 'text-yellow-600' : 'text-red-500'}`}>{score}%</span>
+                            </div>
+                            <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                              <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${score}%` }} />
+                            </div>
+                          </div>
                         </div>
-                        <span className={`text-xs px-2.5 py-1 rounded-full font-bold
-                          ${r.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                          {Math.round(r.match_score)}% match
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

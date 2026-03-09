@@ -12,7 +12,9 @@ type RiskLevel = 'safe' | 'caution' | 'danger';
 interface ZoneInfo {
   risk_level: RiskLevel;
   message: string;
-  fine_count_nearby: number;
+  alert_count_nearby: number;
+  incident_types: string[];
+  incident_labels: string[];
   high_risk_duty_zones: number;
   zone_labels: string[];
 }
@@ -485,8 +487,33 @@ export default function SafetyHubPage() {
                   )}
                 </div>
                 <p className={`text-sm ${riskCfg?.text}`}>{zone.message}</p>
+
+                {/* Incident type pills */}
+                {zone.incident_labels && zone.incident_labels.length > 0 && (
+                  <div className="mt-2">
+                    <p className="text-xs font-semibold text-gray-500 mb-1">Reported nearby:</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {zone.incident_types.map((type, idx) => {
+                        const inc = INCIDENT_TYPES.find(i => i.id === type);
+                        return (
+                          <span
+                            key={type}
+                            className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                              zone.risk_level === 'danger'
+                                ? 'bg-red-100 border-red-300 text-red-800'
+                                : 'bg-yellow-100 border-yellow-300 text-yellow-800'
+                            }`}
+                          >
+                            {inc?.icon ?? '⚠️'} {zone.incident_labels[idx]}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {zone.zone_labels.length > 0 && (
-                  <p className="text-xs text-gray-500 mt-1">Zones: {zone.zone_labels.join(' · ')}</p>
+                  <p className="text-xs text-gray-500 mt-1.5">Patrol zones: {zone.zone_labels.join(' · ')}</p>
                 )}
                 <p className="text-xs text-gray-400 mt-1">Auto-refreshes every 30 s</p>
               </>

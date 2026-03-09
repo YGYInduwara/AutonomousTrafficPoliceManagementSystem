@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
       phone: item.lawyer.phone || null,
       email: item.lawyer.email || null,
       within_budget: item.within_budget,
-      match_score: Math.round((item.totalScore / 100) * 10 * 10) / 10, // scale to /10
+      match_score: Math.round(item.totalScore), // out of 100
       explanation: buildExplanation(
         item.lawyer,
         budgetNum,

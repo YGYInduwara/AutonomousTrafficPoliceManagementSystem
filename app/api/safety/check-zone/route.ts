@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
-import Fine from '@/models/Fine';
+import EmergencyAlert from '@/models/EmergencyAlert';
 import DutyAssignment from '@/models/DutyAssignment';
 import { verifyToken } from '@/lib/auth';
 
@@ -39,23 +39,29 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'lat and lng query parameters are required' }, { status: 400 });
     }
 
-    // --- Fine density check (500 m, last 90 days) ---
+    // --- SOS alert density check (500 m, last 90 days) ---
     const since90 = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-    const recentFines = await Fine.find({
-      latitude: { $exists: true, $ne: null },
+    const recentAlerts = await EmergencyAlert.find({
+      latitude:  { $exists: true, $ne: null },
       longitude: { $exists: true, $ne: null },
-      recorded_at: { $gte: since90 },
-      is_deleted: { $ne: true },
+      createdAt: { $gte: since90 },
     })
-      .select('latitude longitude violation_name location_address')
+      .select('latitude longitude incident_type')
       .lean();
 
-    const nearbyFines = recentFines.filter((f) => {
-      const fLat = parseFloat(f.latitude as string);
-      const fLng = parseFloat(f.longitude as string);
-      if (isNaN(fLat) || isNaN(fLng)) return false;
-      return haversineKm(lat, lng, fLat, fLng) <= 0.5;
+    const nearbyAlerts = recentAlerts.filter((a) => {
+      const aLat = typeof a.latitude === 'number' ? a.latitude : parseFloat(a.latitude as string);
+      const aLng = typeof a.longitude === 'number' ? a.longitude : parseFloat(a.longitude as string);
+      if (isNaN(aLat) || isNaN(aLng)) return false;
+      return haversineKm(lat, lng, aLat, aLng) <= 0.5;
     });
+
+    // Collect unique incident types nearby
+    const incidentTypeSet = new Set<string>();
+    for (const a of nearbyAlerts) {
+      if (a.incident_type) incidentTypeSet.add(a.incident_type as string);
+    }
+    const incidentTypes = Array.from(incidentTypeSet);
 
     // --- High-risk duty assignments (1 km, currently on duty) ---
     const now = new Date();
@@ -77,36 +83,55 @@ export async function GET(request: NextRequest) {
     });
 
     // --- Risk level determination ---
-    // danger  : ≥5 fines nearby OR in active high-risk duty zone
-    // caution : 2–4 fines nearby
-    // safe    : 0–1 fines nearby, no high-risk flag
+    // danger  : ≥5 SOS alerts nearby OR in active high-risk duty zone
+    // caution : 2–4 SOS alerts nearby
+    // safe    : 0–1 SOS alerts nearby, no high-risk flag
     let riskLevel: 'safe' | 'caution' | 'danger' = 'safe';
-    const fineCount = nearbyFines.length;
+    const alertCount = nearbyAlerts.length;
 
-    if (fineCount >= 5 || nearbyHighRiskDuty.length > 0) {
+    if (alertCount >= 5 || nearbyHighRiskDuty.length > 0) {
       riskLevel = 'danger';
-    } else if (fineCount >= 2) {
+    } else if (alertCount >= 2) {
       riskLevel = 'caution';
     }
 
-    // Build a human-readable zone description
+    // Human-readable incident type labels
+    const INCIDENT_LABELS: Record<string, string> = {
+      robbery:          'Robbery',
+      rape:             'Rape',
+      harassment:       'Harassment',
+      assault:          'Assault',
+      kidnapping:       'Kidnapping',
+      traffic_accident: 'Traffic Accident',
+      vandalism:        'Vandalism',
+      other:            'Other',
+    };
+    const incidentLabels = incidentTypes.map((t) => INCIDENT_LABELS[t] ?? t);
+
+    // Build zone labels from patrol duty locations
     const zoneLabels = [
       ...nearbyHighRiskDuty.map((d) => d.duty_location as string),
     ].filter(Boolean);
 
+    const incidentSummary = incidentLabels.length
+      ? ` Reported incidents: ${incidentLabels.join(', ')}.`
+      : '';
+
     const message =
       riskLevel === 'danger'
-        ? `You are in a high-risk area. ${fineCount} violations recorded nearby recently.${nearbyHighRiskDuty.length ? ` Officers patrolling: ${zoneLabels.slice(0, 2).join(', ')}.` : ''}`
+        ? `High-risk area! ${alertCount} emergency report${alertCount !== 1 ? 's' : ''} within 500 m.${incidentSummary}${nearbyHighRiskDuty.length ? ` Officers patrolling: ${zoneLabels.slice(0, 2).join(', ')}.` : ''}`
         : riskLevel === 'caution'
-        ? `Caution: ${fineCount} violations recorded within 500 m in the last 90 days.`
-        : 'Area looks safe. No unusual violation activity detected nearby.';
+        ? `Caution: ${alertCount} emergency report${alertCount !== 1 ? 's' : ''} within 500 m in the last 90 days.${incidentSummary}`
+        : 'Area looks safe. No unusual incident activity detected nearby.';
 
     return NextResponse.json({
       success: true,
       data: {
         risk_level: riskLevel,
         message,
-        fine_count_nearby: fineCount,
+        alert_count_nearby: alertCount,
+        incident_types: incidentTypes,
+        incident_labels: incidentLabels,
         high_risk_duty_zones: nearbyHighRiskDuty.length,
         zone_labels: zoneLabels,
       },
