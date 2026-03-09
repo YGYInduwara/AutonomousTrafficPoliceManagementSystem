@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { MAGISTRATES_COURTS, CIVIL_APPELLATE_HIGH_COURTS } from '@/lib/courts';
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 type Tab = 'overview' | 'docket' | 'hearings' | 'scheduling' | 'verdicts' | 'vaults';
@@ -944,6 +945,20 @@ function SchedulingTab({ token, authHdr, isAdmin }: { token: string; authHdr: an
     court_name: '', court_room: '', date: '', slot_start: '', slot_end: '', duration_hours: '1',
   });
   const [filterDate, setFilterDate] = useState('');
+  const [courtQuery, setCourtQuery]       = useState('');
+  const [courtOpen,  setCourtOpen]        = useState(false);
+  const courtBoxRef = useRef<HTMLDivElement>(null);
+
+  // Close court suggestions on outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (courtBoxRef.current && !courtBoxRef.current.contains(e.target as Node)) {
+        setCourtOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   const fetchSlots = useCallback(async () => {
     setLoading(true);
@@ -971,6 +986,7 @@ function SchedulingTab({ token, authHdr, isAdmin }: { token: string; authHdr: an
         setSuccess('Slot created successfully');
         setShowForm(false);
         setForm({ court_name: '', court_room: '', date: '', slot_start: '', slot_end: '', duration_hours: '1' });
+        setCourtQuery('');
         await fetchSlots();
       }
     } catch { setError('Request failed'); }
@@ -1027,13 +1043,71 @@ function SchedulingTab({ token, authHdr, isAdmin }: { token: string; authHdr: an
         <div className="bg-white rounded-2xl border-2 border-blue-200 p-6 space-y-4">
           <h3 className="font-bold text-blue-950">Create Availability Slot</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Court Name — typeahead combobox */}
+            <div className="sm:col-span-2 relative" ref={courtBoxRef}>
+              <label className="text-xs font-bold text-gray-700 mb-1 block">Court Name *</label>
+              <input
+                type="text"
+                placeholder="Type to search courts…"
+                value={courtQuery || form.court_name}
+                onFocus={() => setCourtOpen(true)}
+                onChange={e => {
+                  setCourtQuery(e.target.value);
+                  setForm({ ...form, court_name: '' });
+                  setCourtOpen(true);
+                }}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+              />
+              {courtOpen && (() => {
+                const q = courtQuery.toLowerCase();
+                const magMatches = MAGISTRATES_COURTS.filter(c => c.toLowerCase().includes(q));
+                const highMatches = CIVIL_APPELLATE_HIGH_COURTS.filter(c => c.toLowerCase().includes(q));
+                if (magMatches.length === 0 && highMatches.length === 0) return null;
+                return (
+                  <ul className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto text-sm">
+                    {magMatches.length > 0 && (
+                      <>
+                        <li className="px-3 py-1.5 text-xs font-bold text-gray-400 uppercase tracking-widest bg-gray-50 sticky top-0">Magistrate&apos;s Courts</li>
+                        {magMatches.map(c => (
+                          <li key={c}
+                            onMouseDown={() => {
+                              setForm({ ...form, court_name: c });
+                              setCourtQuery('');
+                              setCourtOpen(false);
+                            }}
+                            className="px-3 py-2 cursor-pointer hover:bg-blue-50 hover:text-blue-900">
+                            {c}
+                          </li>
+                        ))}
+                      </>
+                    )}
+                    {highMatches.length > 0 && (
+                      <>
+                        <li className="px-3 py-1.5 text-xs font-bold text-gray-400 uppercase tracking-widest bg-gray-50 sticky top-0">Civil Appellate High Courts</li>
+                        {highMatches.map(c => (
+                          <li key={c}
+                            onMouseDown={() => {
+                              setForm({ ...form, court_name: c });
+                              setCourtQuery('');
+                              setCourtOpen(false);
+                            }}
+                            className="px-3 py-2 cursor-pointer hover:bg-blue-50 hover:text-blue-900">
+                            {c}
+                          </li>
+                        ))}
+                      </>
+                    )}
+                  </ul>
+                );
+              })()}
+            </div>
+            {/* Remaining fields */}
             {[
-              ['court_name',  'Court Name *',      'text',   'e.g. Colombo High Court'],
-              ['court_room',  'Court Room',         'text',   'e.g. Court Room 3'],
-              ['date',        'Date *',             'date',   ''],
-              ['slot_start',  'Start Time *',       'time',   ''],
-              ['slot_end',    'End Time *',          'time',   ''],
-              ['duration_hours','Duration (hours)','number', '1'],
+              ['court_room',     'Court Room',          'text',   'e.g. Court Room 3'],
+              ['date',           'Date *',               'date',   ''],
+              ['slot_start',     'Start Time *',         'time',   ''],
+              ['slot_end',       'End Time *',            'time',   ''],
+              ['duration_hours', 'Duration (hours)',     'number', '1'],
             ].map(([key, label, type, placeholder]) => (
               <div key={key}>
                 <label className="text-xs font-bold text-gray-700 mb-1 block">{label}</label>
@@ -1094,7 +1168,15 @@ function SchedulingTab({ token, authHdr, isAdmin }: { token: string; authHdr: an
                     </div>
                     <div className="min-w-0">
                       <div className="font-semibold text-gray-800 text-sm truncate">{slot.court_name}</div>
-                      <div className="text-xs text-gray-500">{slot.court_room} · {slot.duration_hours}h</div>
+                      <div className="text-xs text-gray-500">
+                        {CIVIL_APPELLATE_HIGH_COURTS.includes(slot.court_name)
+                          ? <span className="text-purple-600 font-semibold">Civil Appellate High Court</span>
+                          : MAGISTRATES_COURTS.includes(slot.court_name)
+                          ? <span className="text-blue-600 font-semibold">Magistrate&apos;s Court</span>
+                          : null}
+                        {(slot.court_room || slot.duration_hours) && (CIVIL_APPELLATE_HIGH_COURTS.includes(slot.court_name) || MAGISTRATES_COURTS.includes(slot.court_name)) ? ' · ' : ''}
+                        {slot.court_room} · {slot.duration_hours}h
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
