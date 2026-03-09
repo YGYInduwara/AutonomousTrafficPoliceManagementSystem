@@ -82,6 +82,21 @@ export async function POST(request: NextRequest) {
       emergency_alert_id: alert._id as mongoose.Types.ObjectId,
     });
 
+    // Notify all police officers assigned to the nearest station
+    const stationOfficers = await User.find({ role: 'police', branch: station.name }).select('_id').lean() as any[];
+    if (stationOfficers.length > 0) {
+      const incidentLabel = resolvedIncidentType.replace(/_/g, ' ');
+      await Notification.insertMany(
+        stationOfficers.map(o => ({
+          user_id: o._id,
+          type: 'sos_received',
+          title: `🚨 Emergency SOS — ${incidentLabel.toUpperCase()}`,
+          body: `${citizenName} needs urgent help. Incident: ${incidentLabel}. ${body.description ? 'Details: ' + body.description : ''} Location approx. ${station.distKm} km from your station.`,
+          emergency_alert_id: alert._id as mongoose.Types.ObjectId,
+        }))
+      );
+    }
+
     return NextResponse.json(
       {
         success: true,
@@ -116,15 +131,26 @@ export async function GET(request: NextRequest) {
     if (!decoded) return NextResponse.json({ success: false, message: 'Invalid token' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
-    const limit  = Math.min(parseInt(searchParams.get('limit') ?? '20'), 100);
-    const status = searchParams.get('status');
+    const limit      = Math.min(parseInt(searchParams.get('limit') ?? '20'), 100);
+    const status     = searchParams.get('status');
+    const myStation  = searchParams.get('mystation') === 'true';
 
     let query: Record<string, unknown> = {};
 
     if (decoded.role === 'user') {
       query.citizen_id = new mongoose.Types.ObjectId(decoded.userId);
-    } else if (!['admin', 'police', 'court_staff'].includes(decoded.role)) {
+    } else if (!['admin', 'police'].includes(decoded.role)) {
       return NextResponse.json({ success: false, message: 'Permission denied' }, { status: 403 });
+    }
+
+    // Police officer requesting only their station's active alerts
+    if (decoded.role === 'police' && myStation) {
+      const officer = await User.findById(decoded.userId).select('branch').lean() as any;
+      if (officer?.branch) {
+        query.assigned_station_name = officer.branch;
+      }
+      // Default to active statuses when mystation=true
+      if (!status) query.status = { $in: ['dispatched', 'attending'] };
     }
 
     if (status) query.status = status;

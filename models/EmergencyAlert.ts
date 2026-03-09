@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
-export type AlertStatus = 'pending' | 'dispatched' | 'resolved' | 'cancelled';
+export type AlertStatus = 'pending' | 'dispatched' | 'attending' | 'resolved' | 'cancelled';
 export type IncidentType = 'robbery' | 'rape' | 'harassment' | 'assault' | 'traffic_accident' | 'kidnapping' | 'vandalism' | 'other';
 
 export interface IEmergencyAlert extends Document {
@@ -20,6 +20,9 @@ export interface IEmergencyAlert extends Document {
   assigned_station_phone_mobile?: string;
   assigned_station_phone_office?: string;
   assigned_station_dist_km?: number;
+  // Officer who claimed the alert
+  attending_officer_id?: mongoose.Types.ObjectId;
+  attending_officer_name?: string;
   dispatched_at?: Date;
   resolved_at?: Date;
   resolution_notes?: string;
@@ -49,7 +52,7 @@ const EmergencyAlertSchema = new Schema<IEmergencyAlert>(
     },
     status: {
       type: String,
-      enum: ['pending', 'dispatched', 'resolved', 'cancelled'],
+      enum: ['pending', 'dispatched', 'attending', 'resolved', 'cancelled'],
       default: 'pending',
       index: true,
     },
@@ -59,6 +62,8 @@ const EmergencyAlertSchema = new Schema<IEmergencyAlert>(
     assigned_station_phone_mobile: { type: String, default: undefined },
     assigned_station_phone_office: { type: String, default: undefined },
     assigned_station_dist_km:      { type: Number, default: undefined },
+    attending_officer_id:   { type: Schema.Types.ObjectId, ref: 'User', default: undefined },
+    attending_officer_name: { type: String, default: undefined },
     dispatched_at: { type: Date, default: undefined },
     resolved_at:   { type: Date, default: undefined },
     resolution_notes: { type: String, default: undefined },

@@ -70,6 +70,28 @@ const STATUS_COLOR: Record<string, string> = {
   archived: 'bg-gray-100 text-gray-500',
 };
 
+interface CustodyLog {
+  _id: string;
+  action: string;
+  custodian_name: string;
+  custodian_role: string;
+  received_from?: string;
+  transferred_to?: string;
+  location?: string;
+  notes?: string;
+  performed_at: string;
+}
+
+const ACTION_LABELS: Record<string, { label: string; color: string; dot: string }> = {
+  collected:       { label: 'Collected',        color: 'bg-blue-50 border-blue-200 text-blue-800',   dot: 'bg-blue-500'   },
+  transferred:     { label: 'Transferred',       color: 'bg-yellow-50 border-yellow-200 text-yellow-800', dot: 'bg-yellow-500' },
+  examined:        { label: 'Examined',          color: 'bg-purple-50 border-purple-200 text-purple-800', dot: 'bg-purple-500' },
+  sealed:          { label: 'Sealed',            color: 'bg-gray-50 border-gray-300 text-gray-700',   dot: 'bg-gray-500'   },
+  submitted_court: { label: 'Submitted to Court', color: 'bg-green-50 border-green-200 text-green-800', dot: 'bg-green-500' },
+  returned:        { label: 'Returned',          color: 'bg-teal-50 border-teal-200 text-teal-800',   dot: 'bg-teal-500'   },
+  destroyed:       { label: 'Destroyed',         color: 'bg-red-50 border-red-200 text-red-800',      dot: 'bg-red-500'    },
+};
+
 export default function PoliceVaultEvidencePage() {
   const params = useParams();
   const router = useRouter();
@@ -95,6 +117,14 @@ export default function PoliceVaultEvidencePage() {
   // Status update
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
+
+  // Custody logs
+  const [custodyLogs, setCustodyLogs] = useState<Record<string, CustodyLog[]>>({});
+  const [custodyExpanded, setCustodyExpanded] = useState<Record<string, boolean>>({});
+  const [custodyLoading, setCustodyLoading] = useState<Record<string, boolean>>({});
+  const [custodyForm, setCustodyForm] = useState<Record<string, { action: string; received_from: string; transferred_to: string; location: string; notes: string }>>({});
+  const [custodySubmitting, setCustodySubmitting] = useState<Record<string, boolean>>({});
+  const [custodyMsg, setCustodyMsg] = useState<Record<string, { type: string; text: string }>>({});
 
   useEffect(() => {
     const t = localStorage.getItem('token') || '';
@@ -170,6 +200,62 @@ export default function PoliceVaultEvidencePage() {
     finally { setUploading(false); }
   };
 
+  const toggleCustody = async (evidenceId: string) => {
+    const isOpen = custodyExpanded[evidenceId];
+    setCustodyExpanded(prev => ({ ...prev, [evidenceId]: !isOpen }));
+    if (!isOpen && !custodyLogs[evidenceId]) {
+      setCustodyLoading(prev => ({ ...prev, [evidenceId]: true }));
+      try {
+        const res = await fetch(`/api/vaults/${vaultId}/evidence/${evidenceId}/custody`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const d = await res.json();
+        if (d.success) setCustodyLogs(prev => ({ ...prev, [evidenceId]: d.data }));
+      } catch { /* silent */ }
+      finally { setCustodyLoading(prev => ({ ...prev, [evidenceId]: false })); }
+    }
+  };
+
+  const logCustodyEvent = async (evidenceId: string) => {
+    const form = custodyForm[evidenceId];
+    if (!form?.action) {
+      setCustodyMsg(prev => ({ ...prev, [evidenceId]: { type: 'error', text: 'Select an action.' } }));
+      return;
+    }
+    setCustodySubmitting(prev => ({ ...prev, [evidenceId]: true }));
+    setCustodyMsg(prev => ({ ...prev, [evidenceId]: { type: '', text: '' } }));
+    try {
+      const res = await fetch(`/api/vaults/${vaultId}/evidence/${evidenceId}/custody`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: form.action,
+          received_from: form.received_from || undefined,
+          transferred_to: form.transferred_to || undefined,
+          location: form.location || undefined,
+          notes: form.notes || undefined,
+        }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        setCustodyMsg(prev => ({ ...prev, [evidenceId]: { type: 'success', text: 'Custody event recorded.' } }));
+        setCustodyForm(prev => ({ ...prev, [evidenceId]: { action: '', received_from: '', transferred_to: '', location: '', notes: '' } }));
+        // Refresh logs
+        const res2 = await fetch(`/api/vaults/${vaultId}/evidence/${evidenceId}/custody`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const d2 = await res2.json();
+        if (d2.success) setCustodyLogs(prev => ({ ...prev, [evidenceId]: d2.data }));
+      } else {
+        setCustodyMsg(prev => ({ ...prev, [evidenceId]: { type: 'error', text: d.message || 'Failed.' } }));
+      }
+    } catch {
+      setCustodyMsg(prev => ({ ...prev, [evidenceId]: { type: 'error', text: 'Network error.' } }));
+    } finally {
+      setCustodySubmitting(prev => ({ ...prev, [evidenceId]: false }));
+    }
+  };
+
   const updateVaultStatus = async (newStatus: string) => {
     if (!vault) return;
     setStatusUpdating(true);
@@ -182,8 +268,8 @@ export default function PoliceVaultEvidencePage() {
       });
       const d = await res.json();
       if (d.success) {
-        setVault(d.vault);
         setStatusMsg({ type: 'success', text: `Status updated to "${newStatus.replace(/_/g, ' ')}".` });
+        await fetchVaultAndEvidence();
       } else {
         setStatusMsg({ type: 'error', text: d.message || 'Status update failed.' });
       }
@@ -394,10 +480,97 @@ export default function PoliceVaultEvidencePage() {
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2 mt-3">
+                    <div className="flex items-center gap-2 mt-3 flex-wrap">
                       <a href={ef.file_url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-600 border border-blue-200 px-3 py-1 rounded-lg hover:bg-blue-50 transition-colors">View</a>
                       <a href={ef.file_url} download={ef.original_name} className="text-xs font-semibold text-gray-600 border border-gray-200 px-3 py-1 rounded-lg hover:bg-gray-50 transition-colors">Download</a>
+                      <button
+                        onClick={() => toggleCustody(ef._id)}
+                        className="text-xs font-semibold text-indigo-700 border border-indigo-200 px-3 py-1 rounded-lg hover:bg-indigo-50 transition-colors flex items-center gap-1"
+                      >
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                        Chain of Custody
+                        {custodyLogs[ef._id]?.length ? <span className="bg-indigo-100 text-indigo-700 rounded-full px-1.5 py-0.5 text-xs font-bold">{custodyLogs[ef._id].length}</span> : null}
+                      </button>
                     </div>
+
+                    {/* Chain of Custody Panel */}
+                    {custodyExpanded[ef._id] && (
+                      <div className="mt-4 bg-indigo-50 rounded-xl border border-indigo-100 p-4">
+                        <h4 className="text-xs font-extrabold text-indigo-900 uppercase tracking-wider mb-3">Chain of Custody</h4>
+
+                        {/* Timeline */}
+                        {custodyLoading[ef._id] ? (
+                          <div className="flex items-center gap-2 text-xs text-indigo-500 mb-3"><div className="w-4 h-4 border-2 border-indigo-300 border-t-indigo-700 rounded-full animate-spin" />Loading…</div>
+                        ) : custodyLogs[ef._id]?.length ? (
+                          <ol className="relative border-l-2 border-indigo-200 ml-2 mb-4 space-y-3">
+                            {custodyLogs[ef._id].map((log, idx) => {
+                              const cfg = ACTION_LABELS[log.action] ?? { label: log.action, color: 'bg-gray-50 border-gray-200 text-gray-700', dot: 'bg-gray-400' };
+                              return (
+                                <li key={log._id} className="ml-4">
+                                  <span className={`absolute -left-[9px] w-4 h-4 rounded-full border-2 border-white ${cfg.dot}`} />
+                                  <div className={`rounded-lg border px-3 py-2 ${cfg.color}`}>
+                                    <div className="flex items-center justify-between flex-wrap gap-1">
+                                      <span className="text-xs font-extrabold">{cfg.label}</span>
+                                      <span className="text-xs opacity-70">{new Date(log.performed_at).toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                                    </div>
+                                    <p className="text-xs mt-0.5">
+                                      By <strong>{log.custodian_name}</strong> ({log.custodian_role})
+                                    </p>
+                                    {log.received_from && <p className="text-xs">From: {log.received_from}</p>}
+                                    {log.transferred_to && <p className="text-xs">To: {log.transferred_to}</p>}
+                                    {log.location && <p className="text-xs">Location: {log.location}</p>}
+                                    {log.notes && <p className="text-xs italic mt-0.5">"{log.notes}"</p>}
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        ) : (
+                          <p className="text-xs text-indigo-400 italic mb-3">No custody events recorded yet.</p>
+                        )}
+
+                        {/* Add Custody Event Form */}
+                        <div className="bg-white rounded-xl border border-indigo-100 p-3 space-y-2">
+                          <p className="text-xs font-bold text-gray-700">Log New Custody Event</p>
+                          {custodyMsg[ef._id]?.text && (
+                            <p className={`text-xs px-2 py-1.5 rounded-lg ${custodyMsg[ef._id].type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{custodyMsg[ef._id].text}</p>
+                          )}
+                          <select
+                            value={custodyForm[ef._id]?.action ?? ''}
+                            onChange={e => setCustodyForm(prev => ({ ...prev, [ef._id]: { ...prev[ef._id] ?? { action: '', received_from: '', transferred_to: '', location: '', notes: '' }, action: e.target.value } }))}
+                            className="w-full text-xs border border-gray-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-400 bg-white"
+                          >
+                            <option value="">Select action…</option>
+                            {Object.entries(ACTION_LABELS).map(([val, { label }]) => (
+                              <option key={val} value={val}>{label}</option>
+                            ))}
+                          </select>
+                          <div className="grid grid-cols-2 gap-2">
+                            {(['received_from', 'transferred_to', 'location'] as const).map(field => (
+                              <input key={field} type="text"
+                                placeholder={field === 'received_from' ? 'Received from (optional)' : field === 'transferred_to' ? 'Transferred to (optional)' : 'Location (optional)'}
+                                value={custodyForm[ef._id]?.[field] ?? ''}
+                                onChange={e => setCustodyForm(prev => ({ ...prev, [ef._id]: { ...prev[ef._id] ?? { action: '', received_from: '', transferred_to: '', location: '', notes: '' }, [field]: e.target.value } }))}
+                                className={`text-xs border border-gray-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-400 ${field === 'location' ? 'col-span-2' : ''}`}
+                              />
+                            ))}
+                          </div>
+                          <textarea rows={2}
+                            placeholder="Notes (optional)"
+                            value={custodyForm[ef._id]?.notes ?? ''}
+                            onChange={e => setCustodyForm(prev => ({ ...prev, [ef._id]: { ...prev[ef._id] ?? { action: '', received_from: '', transferred_to: '', location: '', notes: '' }, notes: e.target.value } }))}
+                            className="w-full text-xs border border-gray-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-400 resize-none"
+                          />
+                          <button
+                            onClick={() => logCustodyEvent(ef._id)}
+                            disabled={custodySubmitting[ef._id]}
+                            className="w-full py-2 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold rounded-lg disabled:opacity-60 transition-colors"
+                          >
+                            {custodySubmitting[ef._id] ? 'Saving…' : 'Record Custody Event'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <p className="text-xs text-gray-400 flex-shrink-0">{new Date(ef.uploaded_at).toLocaleDateString('en-LK', { year: 'numeric', month: 'short', day: 'numeric' })}</p>
                 </div>

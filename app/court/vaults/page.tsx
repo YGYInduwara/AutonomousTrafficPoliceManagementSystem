@@ -66,6 +66,11 @@ export default function CourtVaultsPage() {
   const [deletingVault, setDeletingVault] = useState(false);
   const [confirmDeleteVault, setConfirmDeleteVault] = useState(false);
 
+  // Custody logs (read-only)
+  const [custodyExpanded, setCustodyExpanded] = useState<Record<string, boolean>>({});
+  const [custodyLogs, setCustodyLogs] = useState<Record<string, any[]>>({});
+  const [custodyLoading, setCustodyLoading] = useState<Record<string, boolean>>({});
+
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const authHeader = { Authorization: `Bearer ${token}` };
 
@@ -133,6 +138,32 @@ export default function CourtVaultsPage() {
     setDeletingVault(false);
     setConfirmDeleteVault(false);
   }
+
+  const toggleCustody = async (evidenceId: string, vaultId: string) => {
+    const isOpen = custodyExpanded[evidenceId];
+    setCustodyExpanded(prev => ({ ...prev, [evidenceId]: !isOpen }));
+    if (!isOpen && !custodyLogs[evidenceId]) {
+      setCustodyLoading(prev => ({ ...prev, [evidenceId]: true }));
+      try {
+        const res = await fetch(`/api/vaults/${vaultId}/evidence/${evidenceId}/custody`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const d = await res.json();
+        if (d.success) setCustodyLogs(prev => ({ ...prev, [evidenceId]: d.data }));
+      } catch { /* silent */ }
+      finally { setCustodyLoading(prev => ({ ...prev, [evidenceId]: false })); }
+    }
+  };
+
+  const ACTION_LABELS: Record<string, { label: string; dot: string; color: string }> = {
+    collected:       { label: 'Collected',         dot: 'bg-blue-500',   color: 'bg-blue-50 border-blue-200 text-blue-800'    },
+    transferred:     { label: 'Transferred',        dot: 'bg-yellow-500', color: 'bg-yellow-50 border-yellow-200 text-yellow-800' },
+    examined:        { label: 'Examined',           dot: 'bg-purple-500', color: 'bg-purple-50 border-purple-200 text-purple-800' },
+    sealed:          { label: 'Sealed',             dot: 'bg-gray-500',   color: 'bg-gray-50 border-gray-300 text-gray-700'    },
+    submitted_court: { label: 'Submitted to Court', dot: 'bg-green-500',  color: 'bg-green-50 border-green-200 text-green-800' },
+    returned:        { label: 'Returned',           dot: 'bg-teal-500',   color: 'bg-teal-50 border-teal-200 text-teal-800'    },
+    destroyed:       { label: 'Destroyed',          dot: 'bg-red-500',    color: 'bg-red-50 border-red-200 text-red-800'       },
+  };
 
   const handleLogout = () => { localStorage.clear(); router.push('/login'); };
 
@@ -357,7 +388,7 @@ export default function CourtVaultsPage() {
                           <p className="text-xs text-gray-500">{ef.file_type} · {fmtSize(ef.file_size)} · uploaded by {ef.uploaded_by?.name} ({ef.uploaded_by?.role})</p>
                           {ef.description && <p className="text-xs text-gray-400 mt-0.5 italic">{ef.description}</p>}
                           {ef.hash && <p className="text-xs text-gray-300 font-mono truncate mt-0.5">SHA-256: {ef.hash}</p>}
-                          <div className="flex gap-2 mt-2">
+                          <div className="flex gap-2 mt-2 flex-wrap">
                             <a href={ef.file_url} target="_blank" rel="noopener noreferrer"
                               className="text-xs text-blue-600 border border-blue-200 px-2 py-1 rounded-lg hover:bg-blue-50 font-semibold">
                               View
@@ -366,6 +397,13 @@ export default function CourtVaultsPage() {
                               className="text-xs text-gray-600 border border-gray-200 px-2 py-1 rounded-lg hover:bg-gray-50 font-semibold">
                               Download
                             </a>
+                            <button
+                              onClick={() => toggleCustody(ef._id, selected!.vault_id)}
+                              className="text-xs text-indigo-700 border border-indigo-200 px-2 py-1 rounded-lg hover:bg-indigo-50 font-semibold flex items-center gap-1"
+                            >
+                              📋 Chain of Custody
+                              {custodyLogs[ef._id]?.length ? <span className="bg-indigo-100 rounded-full px-1.5 text-indigo-700 font-bold">{custodyLogs[ef._id].length}</span> : null}
+                            </button>
                             {isAdmin && (
                               <button onClick={() => handleDeleteEvidence(ef._id, ef.original_name)}
                                 disabled={deletingEv === ef._id}
@@ -374,6 +412,40 @@ export default function CourtVaultsPage() {
                               </button>
                             )}
                           </div>
+
+                          {/* Custody Timeline (read-only) */}
+                          {custodyExpanded[ef._id] && (
+                            <div className="mt-3 bg-indigo-50 rounded-xl border border-indigo-100 p-3">
+                              <p className="text-xs font-extrabold text-indigo-900 uppercase tracking-wider mb-2">Chain of Custody</p>
+                              {custodyLoading[ef._id] ? (
+                                <div className="flex items-center gap-2 text-xs text-indigo-400"><div className="w-3 h-3 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin" />Loading…</div>
+                              ) : custodyLogs[ef._id]?.length ? (
+                                <ol className="relative border-l-2 border-indigo-200 ml-2 space-y-2">
+                                  {custodyLogs[ef._id].map((log: any) => {
+                                    const cfg = ACTION_LABELS[log.action] ?? { label: log.action, dot: 'bg-gray-400', color: 'bg-gray-50 border-gray-200 text-gray-700' };
+                                    return (
+                                      <li key={log._id} className="ml-4">
+                                        <span className={`absolute -left-[9px] w-4 h-4 rounded-full border-2 border-white ${cfg.dot}`} />
+                                        <div className={`rounded-lg border px-3 py-2 text-xs ${cfg.color}`}>
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="font-bold">{cfg.label}</span>
+                                            <span className="opacity-70 text-xs">{new Date(log.performed_at).toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                                          </div>
+                                          <p>By <strong>{log.custodian_name}</strong> ({log.custodian_role})</p>
+                                          {log.received_from && <p>From: {log.received_from}</p>}
+                                          {log.transferred_to && <p>To: {log.transferred_to}</p>}
+                                          {log.location && <p>Location: {log.location}</p>}
+                                          {log.notes && <p className="italic mt-0.5">"{log.notes}"</p>}
+                                        </div>
+                                      </li>
+                                    );
+                                  })}
+                                </ol>
+                              ) : (
+                                <p className="text-xs text-indigo-400 italic">No custody events recorded yet.</p>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <p className="text-xs text-gray-400 flex-shrink-0">{new Date(ef.uploaded_at).toLocaleDateString('en-LK')}</p>
                       </div>

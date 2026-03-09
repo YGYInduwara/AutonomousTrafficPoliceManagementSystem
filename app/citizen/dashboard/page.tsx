@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
 type Tab = 'overview' | 'fines' | 'court' | 'lawyer' | 'documents' | 'payments' | 'profile';
@@ -72,7 +72,9 @@ const NAV_GROUPS: { label: string; items: { id: Tab; label: string; icon: string
 ═══════════════════════════════════════════════════════════════════════════ */
 export default function CitizenDashboard() {
   const router = useRouter();
-  const [tab, setTab]               = useState<Tab>('overview');
+  const searchParams = useSearchParams();
+  const initialTab = (searchParams.get('tab') as Tab) ?? 'overview';
+  const [tab, setTab]               = useState<Tab>(initialTab);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser]             = useState<any>(null);
   const [token, setToken]           = useState('');

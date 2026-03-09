@@ -14,7 +14,15 @@ interface Policeman {
   email: string;
   phone?: string;
   role: string;
+  department?: string;
+  branch?: string;
   createdAt: string;
+  bank_account?: {
+    bank_name?: string;
+    account_number?: string;
+    account_holder?: string;
+    branch?: string;
+  };
 }
 
 export default function AdminPolicemans() {
@@ -35,6 +43,12 @@ export default function AdminPolicemans() {
     email: '',
     phone: '',
     password: '',
+  });
+  const [bankForm, setBankForm] = useState({
+    bank_name: '',
+    account_number: '',
+    account_holder: '',
+    branch: '',
   });
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
@@ -108,6 +122,12 @@ export default function AdminPolicemans() {
       phone: policeman.phone || '',
       password: '',
     });
+    setBankForm({
+      bank_name: policeman.bank_account?.bank_name || '',
+      account_number: policeman.bank_account?.account_number || '',
+      account_holder: policeman.bank_account?.account_holder || '',
+      branch: policeman.bank_account?.branch || '',
+    });
     setFormError('');
     setFormSuccess('');
     setShowEditModal(true);
@@ -177,6 +197,12 @@ export default function AdminPolicemans() {
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
+        bank_account: {
+          bank_name: bankForm.bank_name.trim(),
+          account_number: bankForm.account_number.trim(),
+          account_holder: bankForm.account_holder.trim(),
+          branch: bankForm.branch.trim(),
+        },
       };
 
       if (formData.password) {
@@ -421,6 +447,9 @@ export default function AdminPolicemans() {
                         Phone
                       </th>
                       <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
+                        Branch / Bank
+                      </th>
+                      <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
                         Date Added
                       </th>
                       <th className="px-6 py-4 text-right text-sm font-semibold text-gray-900">
@@ -444,6 +473,14 @@ export default function AdminPolicemans() {
                         <td className="px-6 py-4 text-sm text-gray-600">{policeman.email}</td>
                         <td className="px-6 py-4 text-sm text-gray-600">
                           {policeman.phone || 'N/A'}
+                        </td>
+                        <td className="px-6 py-4 text-sm">
+                          <p className="text-gray-700 font-medium">{policeman.branch || <span className="text-gray-400">No station</span>}</p>
+                          {policeman.bank_account?.account_number ? (
+                            <p className="text-xs text-green-600 mt-0.5">Bank set</p>
+                          ) : (
+                            <p className="text-xs text-yellow-600 mt-0.5">No bank account</p>
+                          )}
                         </td>
                         <td className="px-6 py-4 text-sm text-gray-600">
                           {new Date(policeman.createdAt).toLocaleDateString()}
@@ -602,7 +639,7 @@ export default function AdminPolicemans() {
       {/* Edit Modal */}
       {showEditModal && selectedPoliceman && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
             <h2 className="text-2xl font-bold text-blue-950 mb-4">Edit Police Officer</h2>
 
             {formError && (
@@ -674,6 +711,36 @@ export default function AdminPolicemans() {
                   placeholder="••••••••"
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-500 focus:border-blue-950 focus:ring-1 focus:ring-blue-950 outline-none"
                 />
+              </div>
+
+              {/* Bank Account */}
+              <div className="border-t border-gray-100 pt-4">
+                <p className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
+                  <svg className="w-4 h-4 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                  </svg>
+                  Department Bank Account
+                  <span className="text-xs text-gray-400 font-normal">(for GovPay)</span>
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  {([
+                    { key: 'bank_name',      label: 'Bank Name',       placeholder: 'e.g. Bank of Ceylon' },
+                    { key: 'account_number', label: 'Account Number',  placeholder: 'e.g. 8001234567' },
+                    { key: 'account_holder', label: 'Account Holder',  placeholder: 'e.g. Traffic Police Colombo' },
+                    { key: 'branch',         label: 'Bank Branch',     placeholder: 'e.g. Colombo Fort' },
+                  ] as { key: keyof typeof bankForm; label: string; placeholder: string }[]).map(f => (
+                    <div key={f.key}>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">{f.label}</label>
+                      <input
+                        type="text"
+                        value={bankForm[f.key]}
+                        onChange={e => setBankForm(prev => ({ ...prev, [f.key]: e.target.value }))}
+                        placeholder={f.placeholder}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:border-blue-950 focus:ring-1 focus:ring-blue-950 outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="flex space-x-3 pt-4">

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { POLICE_STATIONS } from '@/lib/policeStations';
 
 const FINE_STATUS_CFG: Record<string, { label: string; cls: string; dot: string }> = {
   pending:  { label: 'Pending',  cls: 'bg-yellow-100 text-yellow-800', dot: 'bg-yellow-500' },
@@ -88,9 +89,14 @@ export default function PoliceDashboard() {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectingId, setRejectingId] = useState('');
 
-  // Profile — name/email/NIC are read-only; only phone + bank_account editable
+  // Emergency SOS
+  const [sosAlerts, setSosAlerts] = useState<any[]>([]);
+  const [sosAttendLoading, setSosAttendLoading] = useState('');
+  const [sosResolveLoading, setSosResolveLoading] = useState('');
+
+  // Profile — name/email/NIC/department are read-only; phone + branch are editable; bank_account set by admin (read-only)
   const [profilePhone, setProfilePhone] = useState('');
-  const [profileBankAccount, setProfileBankAccount] = useState({ bank_name: '', account_number: '', account_holder: '', branch: '' });
+  const [profileBranch, setProfileBranch] = useState('');
   const [profileForm, setProfileForm] = useState({ name: '', email: '', phone: '', nic: '', department: '', branch: '' });
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [profileLoading, setProfileLoading] = useState(false);
@@ -111,7 +117,34 @@ export default function PoliceDashboard() {
       setUserId(id);
       setProfileForm({ name: u.name || '', email: u.email || '', phone: u.phone || '', nic: u.nic || '', department: u.department || '', branch: u.branch || '' });
       setProfilePhone(u.phone || '');
-      setProfileBankAccount({ bank_name: u.bank_account?.bank_name || '', account_number: u.bank_account?.account_number || '', account_holder: u.bank_account?.account_holder || '', branch: u.bank_account?.branch || '' });
+      setProfileBranch(u.branch || '');
+      // Fetch fresh profile from API (DB source of truth).
+      // Merge into localStorage: only overwrite branch if DB has a real value,
+      // so a racing save never gets wiped by a stale page-load GET.
+      fetch('/api/police/profile/update', { headers: { Authorization: `Bearer ${t}` } })
+        .then(r => r.json())
+        .then(d => {
+          if (d.success && d.user) {
+            setUser(d.user);
+            setProfileForm(prev => ({
+              name: d.user.name || prev.name,
+              email: d.user.email || prev.email,
+              phone: d.user.phone || prev.phone,
+              nic: d.user.nic || prev.nic,
+              department: d.user.department || prev.department,
+              branch: d.user.branch || prev.branch,
+            }));
+            setProfilePhone(d.user.phone || '');
+            setProfileBranch(prev => d.user.branch || prev);
+            // Merge: keep existing branch in localStorage if DB returned empty
+            try {
+              const stored = JSON.parse(localStorage.getItem('user') || '{}');
+              const merged = { ...d.user, branch: d.user.branch || stored.branch || '' };
+              localStorage.setItem('user', JSON.stringify(merged));
+            } catch { /* silent */ }
+          }
+        })
+        .catch(() => {/* silent */});
     } catch { router.push('/login'); }
   }, [router]);
 
@@ -171,6 +204,48 @@ export default function PoliceDashboard() {
     if (tab === 'payments') fetchPayments();
   }, [tab, token, userId, fetchOverview, fetchFines, fetchVaults, fetchPayments]);
 
+  // Poll for SOS alerts for this officer's station every 12 seconds
+  useEffect(() => {
+    if (!token) return;
+    const fetchSOS = () => {
+      fetch('/api/safety/emergency?mystation=true', { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.json())
+        .then(d => { if (d.success) setSosAlerts(d.data || []); })
+        .catch(() => {});
+    };
+    fetchSOS();
+    const id = setInterval(fetchSOS, 12000);
+    return () => clearInterval(id);
+  }, [token]);
+
+  const attendSOS = async (alertId: string) => {
+    setSosAttendLoading(alertId);
+    try {
+      const res = await fetch(`/api/safety/emergency/${alertId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'attend' }),
+      });
+      const d = await res.json();
+      if (d.success) setSosAlerts(prev => prev.map(a => a._id === alertId ? d.data : a));
+    } catch { /* silent */ }
+    finally { setSosAttendLoading(''); }
+  };
+
+  const resolveSOS = async (alertId: string) => {
+    setSosResolveLoading(alertId);
+    try {
+      const res = await fetch(`/api/safety/emergency/${alertId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status: 'resolved' }),
+      });
+      const d = await res.json();
+      if (d.success) setSosAlerts(prev => prev.filter(a => a._id !== alertId));
+    } catch { /* silent */ }
+    finally { setSosResolveLoading(''); }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -227,14 +302,20 @@ export default function PoliceDashboard() {
       const res = await fetch('/api/police/profile/update', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ phone: profilePhone, bank_account: profileBankAccount }),
+        body: JSON.stringify({ phone: profilePhone, branch: profileBranch }),
       });
       const d = await res.json();
       if (d.success) {
         setProfileMsg({ type: 'success', text: 'Profile updated.' });
-        const updatedUser = { ...user, phone: profilePhone, bank_account: profileBankAccount };
-        localStorage.setItem('user', JSON.stringify(updatedUser));
-        setUser(updatedUser);
+        // PUT returns { new: true } — full updated document including bank_account
+        // Use it directly; never re-fetch after a save (re-fetch may return stale/empty branch)
+        if (d.user) {
+          setProfilePhone(d.user.phone || '');
+          setProfileBranch(d.user.branch || profileBranch);
+          setProfileForm(prev => ({ ...prev, phone: d.user.phone || '', branch: d.user.branch || prev.branch }));
+          setUser(d.user);
+          localStorage.setItem('user', JSON.stringify(d.user));
+        }
       } else {
         setProfileMsg({ type: 'error', text: d.message || 'Update failed.' });
       }
@@ -355,6 +436,9 @@ export default function PoliceDashboard() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} />
               </svg>
               <span>{item.label}</span>
+              {item.id === 'overview' && sosAlerts.length > 0 && (
+                <span className="ml-auto flex items-center justify-center w-5 h-5 text-xs font-bold bg-red-500 text-white rounded-full animate-pulse">{sosAlerts.length}</span>
+              )}
               {item.id === 'disputes' && disputedFines.length > 0 && (
                 <span className="ml-auto flex items-center justify-center w-5 h-5 text-xs font-bold bg-red-500 text-white rounded-full">{disputedFines.length}</span>
               )}
@@ -401,6 +485,73 @@ export default function PoliceDashboard() {
           {/* OVERVIEW TAB */}
           {tab === 'overview' && (
             <div className="space-y-5">
+
+              {/* ── Active SOS Alerts for this station ── */}
+              {sosAlerts.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 bg-red-500 rounded-full animate-pulse flex-shrink-0" />
+                    <h2 className="text-sm font-extrabold text-red-700 uppercase tracking-wider">
+                      Emergency SOS — Your Station ({sosAlerts.length})
+                    </h2>
+                  </div>
+                  {sosAlerts.map(alert => {
+                    const isAttending = alert.status === 'attending';
+                    const isMine = alert.attending_officer_id?.toString() === userId || alert.attending_officer_id === userId;
+                    return (
+                      <div key={alert._id} className={`rounded-2xl border p-4 flex items-start gap-3 ${isAttending ? 'bg-blue-50 border-blue-200' : 'bg-red-50 border-red-300'}`}>
+                        <div className="flex-shrink-0 mt-0.5">
+                          {isAttending
+                            ? <span className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-base">✓</span>
+                            : <span className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-red-600 text-lg font-black">!</span>
+                          }
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${isAttending ? 'bg-blue-200 text-blue-800' : 'bg-red-200 text-red-800'}`}>
+                              {isAttending ? 'BEING ATTENDED' : 'NEEDS RESPONSE'}
+                            </span>
+                            <span className="text-xs text-gray-500 font-medium uppercase">{(alert.incident_type || 'other').replace(/_/g, ' ')}</span>
+                            <span className="text-xs text-gray-400">{new Date(alert.createdAt).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' })}</span>
+                          </div>
+                          <p className="font-bold text-sm text-gray-900">{alert.citizen_name}</p>
+                          {alert.citizen_phone && <p className="text-xs text-gray-500">📞 {alert.citizen_phone}</p>}
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            📍 {alert.location_address || `${alert.latitude?.toFixed(5)}, ${alert.longitude?.toFixed(5)}`}
+                          </p>
+                          {alert.description && <p className="text-xs text-gray-600 mt-1 italic">&ldquo;{alert.description}&rdquo;</p>}
+                          {isAttending && alert.attending_officer_name && (
+                            <p className="text-xs text-blue-700 font-semibold mt-1">
+                              Officer {alert.attending_officer_name} is attending{isMine ? ' (you)' : ''}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-2 flex-shrink-0">
+                          {!isAttending && (
+                            <button
+                              onClick={() => attendSOS(alert._id)}
+                              disabled={!!sosAttendLoading}
+                              className="px-3 py-2 bg-red-600 text-white text-xs font-bold rounded-xl hover:bg-red-700 transition-colors disabled:opacity-60 whitespace-nowrap"
+                            >
+                              {sosAttendLoading === alert._id ? '...' : "I'm Attending"}
+                            </button>
+                          )}
+                          {isAttending && isMine && (
+                            <button
+                              onClick={() => resolveSOS(alert._id)}
+                              disabled={!!sosResolveLoading}
+                              className="px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition-colors disabled:opacity-60 whitespace-nowrap"
+                            >
+                              {sosResolveLoading === alert._id ? '...' : 'Mark Resolved'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {overviewLoading ? (
                 <div className="flex justify-center py-20"><div className="w-10 h-10 border-4 border-blue-950 border-t-transparent rounded-full animate-spin" /></div>
               ) : (
@@ -555,39 +706,57 @@ export default function PoliceDashboard() {
                   ) : vaults.length === 0 ? (
                     <p className="text-center py-12 text-gray-400 text-sm">No vaults yet. Issue a fine to auto-create a vault.</p>
                   ) : (
-                    <div className="divide-y divide-gray-50">
+                    <div className="divide-y divide-gray-100">
                       {vaults.map((v: any) => (
-                        <div key={v._id} className="px-5 py-4 flex items-center justify-between hover:bg-gray-50">
-                          <div className="space-y-1 flex-1 min-w-0 mr-4">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-sm font-bold text-blue-950">{v.vault_id}</span>
-                              <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${
-                                v.status === 'open' ? 'bg-blue-100 text-blue-700' :
-                                v.status === 'under_review' ? 'bg-yellow-100 text-yellow-700' :
-                                v.status === 'escalated_to_court' ? 'bg-purple-100 text-purple-700' :
-                                'bg-gray-100 text-gray-600'
-                              }`}>{v.status?.replace(/_/g, ' ')}</span>
-                              {v.citizen_decision && v.citizen_decision !== 'pending' && (
-                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${v.citizen_decision === 'dispute' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                                  Citizen: {v.citizen_decision}
-                                </span>
-                              )}
+                        <div key={v._id} className="px-4 py-2.5 flex items-center gap-3 hover:bg-gray-50 transition-colors">
+                          {/* Left: vault info */}
+                          <div className="flex-1 min-w-0 flex items-center gap-3">
+                            {/* Status dot */}
+                            <span className={`flex-shrink-0 w-2 h-2 rounded-full ${
+                              v.status === 'open' ? 'bg-blue-500' :
+                              v.status === 'under_review' ? 'bg-yellow-400' :
+                              v.status === 'escalated_to_court' ? 'bg-purple-500' :
+                              'bg-gray-400'
+                            }`} />
+                            <div className="min-w-0 flex-1">
+                              {/* Top row */}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-mono text-xs font-bold text-blue-950">{v.vault_id}</span>
+                                <span className={`text-[10px] px-1.5 py-px rounded font-semibold capitalize leading-none ${
+                                  v.status === 'open' ? 'bg-blue-100 text-blue-700' :
+                                  v.status === 'under_review' ? 'bg-yellow-100 text-yellow-700' :
+                                  v.status === 'escalated_to_court' ? 'bg-purple-100 text-purple-700' :
+                                  'bg-gray-100 text-gray-600'
+                                }`}>{v.status?.replace(/_/g, ' ')}</span>
+                                {v.citizen_decision && v.citizen_decision !== 'pending' && (
+                                  <span className={`text-[10px] px-1.5 py-px rounded font-semibold leading-none ${v.citizen_decision === 'dispute' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                                    {v.citizen_decision}
+                                  </span>
+                                )}
+                              </div>
+                              {/* Bottom row */}
+                              <p className="text-xs text-gray-500 truncate mt-0.5">
+                                <span className="font-medium text-gray-700">{v.fine_id?.violation_name || '—'}</span>
+                                {' · '}LKR {(v.fine_id?.fine_amount || 0).toLocaleString()}
+                                {' · '}{v.fine_id?.vehicle_number || '—'}
+                                {' · '}<span className="text-gray-400">{v.citizen_id?.name || v.fine_id?.driver_name || 'N/A'}</span>
+                              </p>
                             </div>
-                            <p className="text-sm text-gray-700">{v.fine_id?.driver_name || '—'} · {v.fine_id?.vehicle_number || '—'}</p>
-                            <p className="text-xs text-gray-500">{v.fine_id?.violation_name || '—'} · LKR {(v.fine_id?.fine_amount || 0).toLocaleString()}</p>
-                            <p className="text-xs text-gray-400">Citizen: {v.citizen_id?.name || 'Not linked'} ({v.citizen_id?.nic || v.fine_id?.nic || '—'})</p>
                           </div>
-                          <div className="flex flex-col gap-2 flex-shrink-0">
+                          {/* Right: date + button */}
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            <span className="text-[10px] text-gray-400 hidden sm:block">
+                              {v.createdAt ? new Date(v.createdAt).toLocaleDateString('en-LK', { month: 'short', day: 'numeric' }) : '—'}
+                            </span>
                             <Link
                               href={`/police/vault/${v.vault_id}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-950 hover:bg-blue-900 text-white text-xs font-bold rounded-xl transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-950 hover:bg-blue-900 text-white text-[11px] font-bold rounded-lg transition-colors"
                             >
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
                               </svg>
                               Evidence
                             </Link>
-                            <p className="text-xs text-gray-400 text-center">{v.createdAt ? new Date(v.createdAt).toLocaleDateString('en-LK', { month: 'short', day: 'numeric' }) : '—'}</p>
                           </div>
                         </div>
                       ))}
@@ -988,11 +1157,10 @@ export default function PoliceDashboard() {
                 <p className="text-xs text-gray-400 mb-4">These fields are locked and cannot be changed after registration</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {[
-                    { label: 'Full Name',    value: profileForm.name },
-                    { label: 'Email',        value: profileForm.email },
-                    { label: 'NIC Number',   value: profileForm.nic },
-                    { label: 'Department',   value: profileForm.department },
-                    { label: 'Branch / Station', value: profileForm.branch },
+                    { label: 'Full Name',  value: profileForm.name },
+                    { label: 'Email',      value: profileForm.email },
+                    { label: 'NIC Number', value: profileForm.nic },
+                    { label: 'Department', value: profileForm.department },
                   ].map(f => (
                     <div key={f.label}>
                       <label className="block text-xs font-semibold text-gray-500 mb-1">{f.label}</label>
@@ -1002,13 +1170,21 @@ export default function PoliceDashboard() {
                       </div>
                     </div>
                   ))}
+                  {/* Branch — editable but shown here as current assignment */}
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Current Station</label>
+                    <div className="w-full px-3 py-2.5 bg-blue-50 border border-blue-100 rounded-xl text-sm text-blue-900 font-medium flex items-center justify-between">
+                      <span className="truncate">{profileBranch || '— Not assigned —'}</span>
+                      <span className="ml-2 text-xs bg-blue-100 text-blue-500 px-1.5 py-0.5 rounded-full flex-shrink-0">editable below</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Editable: Phone + Bank Account */}
+              {/* Editable: Phone + Branch */}
               <div className="bg-white rounded-2xl shadow-sm p-6">
-                <h2 className="text-sm font-bold text-blue-950 mb-1">Contact &amp; Bank Account</h2>
-                <p className="text-xs text-gray-400 mb-4">Update your phone number and GovPay bank account details</p>
+                <h2 className="text-sm font-bold text-blue-950 mb-1">Contact &amp; Assignment</h2>
+                <p className="text-xs text-gray-400 mb-4">Update your phone number and assigned station</p>
                 {profileMsg.text && (
                   <div className={`mb-4 px-4 py-3 rounded-xl text-sm font-medium ${profileMsg.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{profileMsg.text}</div>
                 )}
@@ -1024,31 +1200,64 @@ export default function PoliceDashboard() {
                     />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-gray-700 mb-2">Department Bank Account <span className="text-gray-400 font-normal">(for GovPay fine collection)</span></p>
-                    <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {[
-                        { key: 'bank_name',       label: 'Bank Name',      placeholder: 'e.g. Bank of Ceylon' },
-                        { key: 'account_number',  label: 'Account Number', placeholder: 'e.g. 8001234567' },
-                        { key: 'account_holder',  label: 'Account Holder', placeholder: 'e.g. Traffic Police — Colombo' },
-                        { key: 'branch',          label: 'Bank Branch',    placeholder: 'e.g. Colombo Fort' },
-                      ].map(f => (
-                        <div key={f.key}>
-                          <label className="block text-xs font-semibold text-gray-500 mb-1">{f.label}</label>
-                          <input
-                            type="text"
-                            value={(profileBankAccount as any)[f.key]}
-                            onChange={e => setProfileBankAccount(prev => ({ ...prev, [f.key]: e.target.value }))}
-                            placeholder={f.placeholder}
-                            className="w-full px-3 py-2 border border-gray-200 bg-white rounded-xl text-sm focus:outline-none focus:border-blue-950"
-                          />
-                        </div>
-                      ))}
-                    </div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Branch / Station</label>
+                    <select
+                      value={profileBranch}
+                      onChange={e => setProfileBranch(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950 bg-white"
+                    >
+                      <option value="">— Select station —</option>
+                      {(() => {
+                        const grouped = POLICE_STATIONS.reduce<Record<string, typeof POLICE_STATIONS>>((acc, s) => {
+                          if (!acc[s.division]) acc[s.division] = [];
+                          acc[s.division].push(s);
+                          return acc;
+                        }, {});
+                        return Object.entries(grouped).map(([division, stations]) => (
+                          <optgroup key={division} label={division}>
+                            {stations.map(s => (
+                              <option key={s.id} value={s.name}>{s.name}</option>
+                            ))}
+                          </optgroup>
+                        ));
+                      })()}
+                    </select>
                   </div>
                 </div>
                 <button onClick={submitProfile} disabled={profileLoading} className="mt-4 px-6 py-2.5 bg-blue-950 text-white font-bold rounded-xl hover:bg-blue-900 transition-colors disabled:opacity-60 text-sm">
                   {profileLoading ? 'Saving...' : 'Save Changes'}
                 </button>
+              </div>
+
+              {/* Bank Account — read-only, set by admin */}
+              <div className="bg-white rounded-2xl shadow-sm p-6">
+                <h2 className="text-sm font-bold text-blue-950 mb-1">Department Bank Account</h2>
+                <p className="text-xs text-gray-400 mb-4">Set by admin — used for GovPay fine collection. Contact your administrator to update.</p>
+                {(user as any)?.bank_account?.account_number ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      { label: 'Bank Name',      value: (user as any).bank_account.bank_name },
+                      { label: 'Account Number', value: (user as any).bank_account.account_number },
+                      { label: 'Account Holder', value: (user as any).bank_account.account_holder },
+                      { label: 'Bank Branch',    value: (user as any).bank_account.branch },
+                    ].map(f => (
+                      <div key={f.label}>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1">{f.label}</label>
+                        <div className="w-full px-3 py-2.5 bg-gray-100 rounded-xl text-sm text-gray-600 font-medium flex items-center justify-between">
+                          <span className="truncate">{f.value || '—'}</span>
+                          <span className="ml-2 text-xs bg-gray-200 text-gray-400 px-1.5 py-0.5 rounded-full flex-shrink-0">locked</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3 p-3 bg-yellow-50 border border-yellow-200 rounded-xl">
+                    <svg className="w-4 h-4 text-yellow-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    <p className="text-xs text-yellow-800">No bank account set yet. Ask your administrator to add the department bank account.</p>
+                  </div>
+                )}
               </div>
 
               {/* Change Password */}

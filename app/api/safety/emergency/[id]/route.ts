@@ -65,7 +65,45 @@ export async function PATCH(request: NextRequest, { params }: { params: Params }
     if (!alert) return NextResponse.json({ success: false, message: 'Alert not found' }, { status: 404 });
 
     const body = await request.json();
-    const { status, resolution_notes } = body;
+    const { status, resolution_notes, action } = body;
+
+    // Officer claims the alert — "I'm Attending"
+    if (action === 'attend') {
+      if (decoded.role !== 'police') {
+        return NextResponse.json({ success: false, message: 'Only police officers can attend alerts' }, { status: 403 });
+      }
+      if (!['dispatched', 'pending'].includes(alert.status)) {
+        return NextResponse.json({ success: false, message: 'Alert is not active' }, { status: 400 });
+      }
+      if (alert.attending_officer_id) {
+        return NextResponse.json({ success: false, message: 'Another officer is already attending this alert' }, { status: 409 });
+      }
+      const officer = await (await import('@/models/User')).default.findById(decoded.userId).select('name').lean() as any;
+      alert.attending_officer_id = new mongoose.Types.ObjectId(decoded.userId);
+      alert.attending_officer_name = officer?.name || 'Officer';
+      alert.status = 'attending' as any;
+      await alert.save();
+
+      // Notify other officers at the station that this alert is being attended
+      const UserModel = (await import('@/models/User')).default;
+      const otherOfficers = await UserModel.find({
+        role: 'police',
+        branch: alert.assigned_station_name,
+        _id: { $ne: new mongoose.Types.ObjectId(decoded.userId) },
+      }).select('_id').lean() as any[];
+      if (otherOfficers.length > 0) {
+        await Notification.insertMany(
+          otherOfficers.map(o => ({
+            user_id: o._id,
+            type: 'sos_received',
+            title: 'SOS Alert — Officer Attending',
+            body: `Officer ${alert.attending_officer_name} is now attending the emergency SOS from ${alert.citizen_name}.`,
+            emergency_alert_id: alert._id as mongoose.Types.ObjectId,
+          }))
+        );
+      }
+      return NextResponse.json({ success: true, message: `You are now attending this alert`, data: alert });
+    }
 
     // Citizens may only cancel their own pending alert
     if (decoded.role === 'user') {
@@ -82,7 +120,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Params }
     } else if (['police', 'admin'].includes(decoded.role)) {
       const validTransitions: Record<string, string[]> = {
         pending:    ['dispatched', 'cancelled'],
-        dispatched: ['resolved', 'cancelled'],
+        dispatched: ['attending', 'resolved', 'cancelled'],
+        attending:  ['resolved', 'cancelled'],
       };
       if (!validTransitions[alert.status]?.includes(status)) {
         return NextResponse.json(

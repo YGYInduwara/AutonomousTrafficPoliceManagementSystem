@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { POLICE_STATIONS } from '@/lib/policeStations';
 
 interface UserProfile {
   _id: string;
@@ -44,12 +45,7 @@ export default function PoliceProfile() {
   const [messageType, setMessageType] = useState<'success' | 'error' | ''>('');
 
   const [phone, setPhone] = useState('');
-  const [bankAccount, setBankAccount] = useState({
-    bank_name: '',
-    account_number: '',
-    account_holder: '',
-    branch: '',
-  });
+  const [branch, setBranch] = useState('');
 
   const [passwordData, setPasswordData] = useState({
     currentPassword: '',
@@ -69,16 +65,30 @@ export default function PoliceProfile() {
     try {
       const u = JSON.parse(userData);
       if (u.role !== 'police') { router.push('/login'); return; }
+      // Seed UI immediately from localStorage, then fetch fresh data from API
       setUser(u);
       setPhone(u.phone || '');
-      setBankAccount({
-        bank_name: u.bank_account?.bank_name || '',
-        account_number: u.bank_account?.account_number || '',
-        account_holder: u.bank_account?.account_holder || '',
-        branch: u.bank_account?.branch || '',
-      });
-    } catch { router.push('/login'); }
-    finally { setLoading(false); }
+      setBranch(u.branch || '');
+      // Fetch fresh profile (DB source of truth for branch, bank_account, etc.)
+      // Merge into localStorage: only overwrite branch if DB has a real value,
+      // so a racing save is never wiped by this stale page-load GET.
+      fetch('/api/police/profile/update', { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.json())
+        .then(data => {
+          if (data.success && data.user) {
+            setUser(data.user);
+            setPhone(data.user.phone || '');
+            setBranch(prev => data.user.branch || prev);
+            try {
+              const stored = JSON.parse(localStorage.getItem('user') || '{}');
+              const merged = { ...data.user, branch: data.user.branch || stored.branch || '' };
+              localStorage.setItem('user', JSON.stringify(merged));
+            } catch { /* silent */ }
+          }
+        })
+        .catch(() => {/* silent — localStorage values already set */})
+        .finally(() => setLoading(false));
+    } catch { router.push('/login'); setLoading(false); }
   }, [router]);
 
   const showMsg = (type: 'success' | 'error', text: string) => {
@@ -87,22 +97,27 @@ export default function PoliceProfile() {
     setTimeout(() => setMessage(''), 5000);
   };
 
-  const handleProfileUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleProfileUpdate = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setUpdating(true);
     try {
       const token = localStorage.getItem('token');
       const res = await fetch('/api/police/profile/update', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ phone, bank_account: bankAccount }),
+        body: JSON.stringify({ phone, branch }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Failed to update profile');
       showMsg('success', 'Profile updated successfully!');
-      const updatedUser = { ...user, phone, bank_account: bankAccount };
-      localStorage.setItem('user', JSON.stringify(updatedUser));
-      setUser(updatedUser as UserProfile);
+      // PUT returns { new: true } — full updated document including bank_account
+      // Use it directly so we never overwrite branch with stale re-fetch data
+      if (data.user) {
+        setUser(data.user);
+        setPhone(data.user.phone || '');
+        setBranch(data.user.branch || branch);
+        localStorage.setItem('user', JSON.stringify(data.user));
+      }
     } catch (err) {
       showMsg('error', err instanceof Error ? err.message : 'Failed to update profile');
     } finally {
@@ -246,7 +261,7 @@ export default function PoliceProfile() {
             </div>
           </div>
 
-          {/* ── Assignment Info (read-only, set by admin) ── */}
+          {/* ── Assignment Info ── */}
           <div className="bg-white rounded-2xl shadow-sm p-6">
             <div className="flex items-center gap-3 mb-5">
               <div className="w-9 h-9 rounded-xl bg-indigo-100 flex items-center justify-center">
@@ -256,16 +271,52 @@ export default function PoliceProfile() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-blue-950">Assignment Details</h2>
-                <p className="text-xs text-gray-400">Assigned by admin — contact your administrator to update these</p>
+                <p className="text-xs text-gray-400">Department is locked. You can update your assigned station below.</p>
               </div>
             </div>
             <div className="grid md:grid-cols-2 gap-5">
               <ReadOnlyField label="Department" value={user?.department} />
-              <ReadOnlyField label="Branch / Station" value={user?.branch} />
+              <div>
+                <label className="block text-sm font-semibold text-blue-950 mb-2">Branch / Station</label>
+                <select
+                  value={branch}
+                  onChange={e => setBranch(e.target.value)}
+                  className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors text-sm"
+                >
+                  <option value="">— Select station —</option>
+                  {(() => {
+                    const grouped = POLICE_STATIONS.reduce<Record<string, typeof POLICE_STATIONS>>((acc, s) => {
+                      if (!acc[s.division]) acc[s.division] = [];
+                      acc[s.division].push(s);
+                      return acc;
+                    }, {});
+                    return Object.entries(grouped).map(([division, stations]) => (
+                      <optgroup key={division} label={division}>
+                        {stations.map(s => (
+                          <option key={s.id} value={s.name}>{s.name}</option>
+                        ))}
+                      </optgroup>
+                    ));
+                  })()}
+                </select>
+                <p className="text-xs text-gray-400 mt-1">Select the police station you are currently assigned to.</p>
+              </div>
             </div>
+            {branch !== (user?.branch || '') && (
+              <div className="mt-4 flex justify-end">
+                <button
+                  onClick={() => handleProfileUpdate()}
+                  disabled={updating}
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
+                >
+                  {updating ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : null}
+                  Save Station
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* ── Editable: Contact + Bank Account ── */}
+          {/* ── Editable: Contact ── */}
           <div className="bg-white rounded-2xl shadow-sm p-6">
             <div className="flex items-center gap-3 mb-5">
               <div className="w-9 h-9 rounded-xl bg-green-100 flex items-center justify-center">
@@ -274,13 +325,12 @@ export default function PoliceProfile() {
                 </svg>
               </div>
               <div>
-                <h2 className="text-base font-bold text-blue-950">Contact &amp; Bank Account</h2>
-                <p className="text-xs text-gray-400">Update your phone number and department bank account for GovPay</p>
+                <h2 className="text-base font-bold text-blue-950">Contact Details</h2>
+                <p className="text-xs text-gray-400">Update your phone number</p>
               </div>
             </div>
 
-            <form onSubmit={handleProfileUpdate} className="space-y-6">
-              {/* Phone */}
+            <form onSubmit={handleProfileUpdate} className="space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-blue-950 mb-2">Phone Number</label>
                 <input
@@ -291,37 +341,6 @@ export default function PoliceProfile() {
                   className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors"
                 />
               </div>
-
-              {/* Bank Account */}
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <svg className="w-4 h-4 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                  </svg>
-                  <p className="text-sm font-bold text-blue-950">Department Bank Account <span className="text-xs text-gray-400 font-normal">(used for GovPay fine collection)</span></p>
-                </div>
-                <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-4 grid md:grid-cols-2 gap-4">
-                  {[
-                    { key: 'bank_name',       label: 'Bank Name',       placeholder: 'e.g. Bank of Ceylon' },
-                    { key: 'account_number',  label: 'Account Number',  placeholder: 'e.g. 8001234567' },
-                    { key: 'account_holder',  label: 'Account Holder',  placeholder: 'e.g. Traffic Police — Colombo' },
-                    { key: 'branch',          label: 'Bank Branch',     placeholder: 'e.g. Colombo Fort' },
-                  ].map(f => (
-                    <div key={f.key}>
-                      <label className="block text-xs font-semibold text-blue-950 mb-1">{f.label}</label>
-                      <input
-                        type="text"
-                        value={(bankAccount as any)[f.key]}
-                        onChange={e => setBankAccount(prev => ({ ...prev, [f.key]: e.target.value }))}
-                        placeholder={f.placeholder}
-                        className="w-full px-3 py-2.5 bg-white border border-blue-100 rounded-xl text-sm text-blue-950 focus:outline-none focus:border-blue-500 transition-colors"
-                      />
-                    </div>
-                  ))}
-                </div>
-                <p className="text-xs text-gray-400 mt-2">Citizens who pay through GovPay will transfer to this bank account. Leave blank to use the system default for your department.</p>
-              </div>
-
               <button
                 type="submit"
                 disabled={updating}
@@ -334,6 +353,46 @@ export default function PoliceProfile() {
                 )}
               </button>
             </form>
+          </div>
+
+          {/* ── Bank Account (read-only, set by admin) ── */}
+          <div className="bg-white rounded-2xl shadow-sm p-6">
+            <div className="flex items-center gap-3 mb-5">
+              <div className="w-9 h-9 rounded-xl bg-yellow-100 flex items-center justify-center">
+                <svg className="w-5 h-5 text-yellow-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                </svg>
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-blue-950">Department Bank Account</h2>
+                <p className="text-xs text-gray-400">Set by admin — used for GovPay fine collection. Contact your administrator to update.</p>
+              </div>
+            </div>
+            {user?.bank_account?.account_number ? (
+              <div className="grid md:grid-cols-2 gap-4">
+                {[
+                  { label: 'Bank Name',      value: user.bank_account.bank_name },
+                  { label: 'Account Number', value: user.bank_account.account_number },
+                  { label: 'Account Holder', value: user.bank_account.account_holder },
+                  { label: 'Bank Branch',    value: user.bank_account.branch },
+                ].map(f => (
+                  <div key={f.label}>
+                    <p className="text-xs text-gray-400 mb-1">{f.label}</p>
+                    <div className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl text-sm text-gray-700 font-medium flex items-center justify-between">
+                      <span>{f.value || '—'}</span>
+                      <span className="text-xs text-gray-400 bg-gray-200 px-2 py-0.5 rounded-full ml-2 flex-shrink-0">locked</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
+                <svg className="w-5 h-5 text-yellow-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <p className="text-sm text-yellow-800">No bank account has been set for your profile yet. Ask your administrator to add the department bank account.</p>
+              </div>
+            )}
           </div>
 
           {/* ── Change Password ── */}
