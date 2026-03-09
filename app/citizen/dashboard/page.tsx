@@ -673,65 +673,110 @@ export default function CitizenDashboard() {
                 : vaults.length === 0 ? (
                   <p className="text-center py-12 text-gray-400 text-sm">No fines on record.</p>
                 ) : (
-                  <div className="divide-y divide-gray-50">
-                    {vaults.map((v: any) => (
-                      <div key={v._id} className="px-5 py-4 hover:bg-blue-50/50 transition-colors">
-                        <div className="flex items-start justify-between">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-sm font-bold text-gray-900">{v.vault_id}</span>
-                              <VaultBadge status={v.status} />
+                  <div className="p-4 space-y-4">
+                    {vaults.map((v: any, idx: number) => {
+                      const fineStatus  = v.fine_id?.status || '';
+                      const isPaid      = fineStatus === 'paid';
+                      const isIssued    = fineStatus === 'issued' || fineStatus === 'pending';
+                      const isAppealed  = fineStatus === 'appealed';
+                      const accentColor = isPaid ? 'border-l-green-400' : isAppealed ? 'border-l-blue-400' : 'border-l-red-400';
+                      const headerBg    = isPaid ? 'bg-green-50' : isAppealed ? 'bg-blue-50' : 'bg-red-50';
+                      return (
+                      <div key={v._id}
+                        className={`relative bg-white rounded-2xl shadow-sm border border-gray-200 border-l-4 ${accentColor} overflow-hidden transition-shadow hover:shadow-md`}>
+
+                        {/* ── Card header ────────────────────────────────── */}
+                        <div className={`${headerBg} px-5 py-3 flex items-center justify-between gap-3 flex-wrap`}>
+                          <div className="flex items-center gap-3 min-w-0">
+                            {/* Fine number badge */}
+                            <span className="shrink-0 w-7 h-7 rounded-full bg-white border border-gray-200 text-gray-600 text-xs font-black flex items-center justify-center shadow-sm">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-mono text-sm font-black text-gray-900 truncate">{v.vault_id}</p>
+                              <p className="text-xs text-gray-500 truncate">
+                                {v.fine_id?.recorded_at
+                                  ? new Date(v.fine_id.recorded_at).toLocaleDateString('en-LK', { year: 'numeric', month: 'short', day: 'numeric' })
+                                  : 'Date unknown'}
+                                {v.fine_id?.vehicle_number && ` · ${v.fine_id.vehicle_number}`}
+                              </p>
                             </div>
-                            <p className="text-sm font-semibold text-gray-800">{v.fine_id?.violation_name || '—'}</p>
-                            <p className="text-xs text-gray-400">
-                              {v.fine_id?.recorded_at
-                                ? new Date(v.fine_id.recorded_at).toLocaleDateString('en-LK', { year: 'numeric', month: 'short', day: 'numeric' })
-                                : '—'}
-                            </p>
                           </div>
-                          <div className="text-right space-y-1 flex-shrink-0 ml-4">
-                            <p className="font-black text-red-600">LKR {(v.fine_id?.fine_amount || 0).toLocaleString()}</p>
-                            <span className={`inline-block text-xs px-2 py-0.5 rounded-full font-semibold ${fineStatusColor(v.fine_id?.status)}`}>
-                              {v.fine_id?.status || '—'}
+                          <div className="flex items-center gap-2 shrink-0">
+                            <VaultBadge status={v.status} />
+                            <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${fineStatusColor(fineStatus)}`}>
+                              {fineStatus || '—'}
                             </span>
                           </div>
                         </div>
 
-                        <div className="mt-3 flex items-center gap-2 flex-wrap">
-                          {hasLawyer(v) ? (
-                            <Link href={`/citizen/chat/${v.vault_id}`}
-                              className="text-xs px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold transition-colors">
-                              Chat
-                            </Link>
-                          ) : (
-                            <button onClick={() => togglePanel(v.vault_id, 'book')}
+                        {/* ── Card body ──────────────────────────────────── */}
+                        <div className="px-5 py-4">
+                          {/* Violation name + amount */}
+                          <div className="flex items-start justify-between gap-4 mb-3">
+                            <div className="min-w-0">
+                              <p className="text-base font-bold text-gray-900 leading-snug">
+                                {v.fine_id?.violation_name || 'Traffic Violation'}
+                              </p>
+                              {v.fine_id?.location_address && (
+                                <p className="text-xs text-gray-400 mt-0.5 truncate">
+                                  {v.fine_id.location_address}
+                                </p>
+                              )}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className={`text-xl font-black ${isPaid ? 'text-green-600' : 'text-red-600'}`}>
+                                LKR {(v.fine_id?.fine_amount || 0).toLocaleString()}
+                              </p>
+                              {isPaid && v.fine_id?.paid_at && (
+                                <p className="text-xs text-green-600 mt-0.5">
+                                  Paid {new Date(v.fine_id.paid_at).toLocaleDateString('en-LK', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Divider */}
+                          <div className="border-t border-gray-100 mb-3" />
+
+                          {/* Action buttons */}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {hasLawyer(v) ? (
+                              <Link href={`/citizen/chat/${v.vault_id}`}
+                                className="text-xs px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold transition-colors">
+                                Chat
+                              </Link>
+                            ) : (
+                              <button onClick={() => togglePanel(v.vault_id, 'book')}
+                                className={`text-xs px-3 py-1.5 rounded-lg font-bold transition-colors
+                                  ${activePanel?.vaultId === v.vault_id && activePanel.type === 'book'
+                                    ? 'bg-blue-700 text-white'
+                                    : 'bg-blue-100 text-blue-700 hover:bg-blue-200'}`}>
+                                Book Lawyer
+                              </button>
+                            )}
+                            <button onClick={() => togglePanel(v.vault_id, 'ai')}
                               className={`text-xs px-3 py-1.5 rounded-lg font-bold transition-colors
-                                ${activePanel?.vaultId === v.vault_id && activePanel.type === 'book'
-                                  ? 'bg-blue-700 text-white'
-                                  : 'bg-blue-100 text-blue-700 hover:bg-blue-200'}`}>
-                              Book Lawyer
+                                ${activePanel?.vaultId === v.vault_id && activePanel.type === 'ai'
+                                  ? 'bg-blue-950 text-white'
+                                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100'}`}>
+                              AI Match
                             </button>
-                          )}
-                          <button onClick={() => togglePanel(v.vault_id, 'ai')}
-                            className={`text-xs px-3 py-1.5 rounded-lg font-bold transition-colors
-                              ${activePanel?.vaultId === v.vault_id && activePanel.type === 'ai'
-                                ? 'bg-blue-950 text-white'
-                                : 'bg-blue-50 text-blue-700 hover:bg-blue-100'}`}>
-                            AI Match
-                          </button>
-                          <Link href={`/citizen/evidence/${v.vault_id}`}
-                            className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg font-bold transition-colors">
-                            Evidence
-                          </Link>
-                          <Link href={`/citizen/vault/${v.vault_id}`}
-                            className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg font-bold transition-colors">
-                            Details
-                          </Link>
+                            <Link href={`/citizen/evidence/${v.vault_id}`}
+                              className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg font-bold transition-colors">
+                              Evidence
+                            </Link>
+                            <Link href={`/citizen/vault/${v.vault_id}`}
+                              className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg font-bold transition-colors">
+                              Details
+                            </Link>
+                          </div>
                         </div>
 
                         {/* Book Lawyer inline */}
                         {activePanel?.vaultId === v.vault_id && activePanel.type === 'book' && (
-                          <div className="mt-3 p-4 bg-blue-50 rounded-xl border border-blue-100">
+                          <div className="px-5 pb-4">
+                          <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
                             <p className="text-xs font-bold text-gray-900 mb-2">Book a Lawyer — {v.vault_id}</p>
                             {panelBookingMsg.text && (
                               <div className={`mb-2 px-3 py-2 rounded-lg text-xs font-semibold
@@ -761,11 +806,13 @@ export default function CitizenDashboard() {
                               </button>
                             </div>
                           </div>
+                          </div>
                         )}
 
                         {/* AI Match inline */}
                         {activePanel?.vaultId === v.vault_id && activePanel.type === 'ai' && (
-                          <div className="mt-3 p-4 bg-blue-50 rounded-xl border border-blue-100">
+                          <div className="px-5 pb-4">
+                          <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
                             <p className="text-xs font-bold text-blue-900 mb-2">AI Lawyer Match — {v.vault_id}</p>
                             {panelAiError && (
                               <p className="mb-2 text-xs text-red-600 bg-red-50 px-2 py-1.5 rounded-lg">{panelAiError}</p>
@@ -800,9 +847,11 @@ export default function CitizenDashboard() {
                               </div>
                             )}
                           </div>
+                          </div>
                         )}
                       </div>
-                    ))}
+                    );
+                  })}
                   </div>
                 )}
               </div>

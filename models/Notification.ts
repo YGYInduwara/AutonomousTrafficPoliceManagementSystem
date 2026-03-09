@@ -67,8 +67,12 @@ const NotificationSchema = new Schema<INotification>(
 NotificationSchema.index({ user_id: 1, is_read: 1, createdAt: -1 });
 NotificationSchema.index({ schedule_id: 1, type: 1 });
 
-const Notification =
-  mongoose.models.Notification ||
-  mongoose.model<INotification>('Notification', NotificationSchema);
+// Delete the cached model so schema changes (new enum values) are always picked up
+// after a hot-reload or cold start. Safe in both dev and serverless production.
+if (mongoose.models.Notification) {
+  delete (mongoose.models as Record<string, unknown>).Notification;
+}
+
+const Notification = mongoose.model<INotification>('Notification', NotificationSchema);
 
 export default Notification;
