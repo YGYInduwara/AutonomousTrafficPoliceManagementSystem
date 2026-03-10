@@ -86,6 +86,11 @@ export default function CitizenVaultPage() {
     const [error, setError] = useState('');
     const [decisionType, setDecisionType] = useState<'accept' | 'dispute' | null>(null);
 
+    // Custody log state
+    const [custodyLogs, setCustodyLogs] = useState<Record<string, any[]>>({});
+    const [custodyExpanded, setCustodyExpanded] = useState<Record<string, boolean>>({});
+    const [custodyLoading, setCustodyLoading] = useState<Record<string, boolean>>({});
+
     // ── Dropzone for challenge evidence ──
     const onDrop = useCallback((acceptedFiles: File[]) => {
         setChallengeForm(prev => ({
@@ -106,6 +111,37 @@ export default function CitizenVaultPage() {
         maxSize: 50 * 1024 * 1024,
         multiple: true,
     });
+
+    // ───────────────────── CUSTODY HELPERS ─────────────────────
+
+    const ACTION_LABELS: Record<string, { label: string; color: string; dot: string }> = {
+        collected:        { label: 'Collected',        color: 'bg-blue-100 text-blue-800',    dot: 'bg-blue-500' },
+        transferred:      { label: 'Transferred',      color: 'bg-purple-100 text-purple-800', dot: 'bg-purple-500' },
+        examined:         { label: 'Examined',         color: 'bg-yellow-100 text-yellow-800', dot: 'bg-yellow-500' },
+        sealed:           { label: 'Sealed',           color: 'bg-gray-100 text-gray-700',    dot: 'bg-gray-500' },
+        submitted_court:  { label: 'Submitted to Court', color: 'bg-orange-100 text-orange-800', dot: 'bg-orange-500' },
+        returned:         { label: 'Returned',         color: 'bg-green-100 text-green-800',  dot: 'bg-green-500' },
+        destroyed:        { label: 'Destroyed',        color: 'bg-red-100 text-red-800',      dot: 'bg-red-500' },
+    };
+
+    const toggleCustody = async (evidenceId: string) => {
+        const next = !custodyExpanded[evidenceId];
+        setCustodyExpanded(prev => ({ ...prev, [evidenceId]: next }));
+        if (next && !custodyLogs[evidenceId]) {
+            setCustodyLoading(prev => ({ ...prev, [evidenceId]: true }));
+            try {
+                const res = await fetch(`/api/vaults/${vaultId}/evidence/${evidenceId}/custody`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                const data = await res.json();
+                setCustodyLogs(prev => ({ ...prev, [evidenceId]: data.data || [] }));
+            } catch {
+                setCustodyLogs(prev => ({ ...prev, [evidenceId]: [] }));
+            } finally {
+                setCustodyLoading(prev => ({ ...prev, [evidenceId]: false }));
+            }
+        }
+    };
 
     // ───────────────────── HANDLERS ─────────────────────
 
@@ -659,6 +695,62 @@ export default function CitizenVaultPage() {
                                                         Uploaded by: {file.uploaded_by.name} ({file.uploaded_by.role})
                                                     </p>
                                                 )}
+                                                {/* Chain of Custody toggle */}
+                                                <button
+                                                    onClick={() => toggleCustody(file._id)}
+                                                    className="mt-3 w-full flex items-center justify-between px-3 py-2 bg-indigo-50 hover:bg-indigo-100 rounded-lg text-xs font-semibold text-indigo-700 transition-colors"
+                                                >
+                                                    <span className="flex items-center gap-1.5">
+                                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                                        </svg>
+                                                        Chain of Custody
+                                                        {custodyLogs[file._id] && custodyLogs[file._id].length > 0 && (
+                                                            <span className="bg-indigo-200 text-indigo-800 rounded-full px-1.5 py-0.5 text-[10px]">
+                                                                {custodyLogs[file._id].length}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                    <svg className={`w-3.5 h-3.5 transition-transform ${custodyExpanded[file._id] ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                                    </svg>
+                                                </button>
+
+                                                {/* Custody timeline */}
+                                                {custodyExpanded[file._id] && (
+                                                    <div className="mt-2 border border-indigo-100 rounded-lg bg-indigo-50/50 p-3">
+                                                        {custodyLoading[file._id] ? (
+                                                            <p className="text-xs text-indigo-500 text-center py-2">Loading timeline...</p>
+                                                        ) : !custodyLogs[file._id] || custodyLogs[file._id].length === 0 ? (
+                                                            <p className="text-xs text-indigo-400 text-center py-2">No custody events recorded yet.</p>
+                                                        ) : (
+                                                            <div className="relative pl-4 border-l-2 border-indigo-200 space-y-3">
+                                                                {custodyLogs[file._id].map((log: any) => {
+                                                                    const al = ACTION_LABELS[log.action] ?? { label: log.action, color: 'bg-gray-100 text-gray-700', dot: 'bg-gray-400' };
+                                                                    return (
+                                                                        <div key={log._id} className="relative">
+                                                                            <span className={`absolute -left-[1.35rem] top-1 w-2.5 h-2.5 rounded-full border-2 border-white ${al.dot}`} />
+                                                                            <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                                                                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${al.color}`}>{al.label}</span>
+                                                                                <span className="text-[10px] text-indigo-600 font-medium">{log.custodian_name}</span>
+                                                                                <span className="text-[10px] text-indigo-400 capitalize">({log.custodian_role})</span>
+                                                                            </div>
+                                                                            {(log.received_from || log.transferred_to) && (
+                                                                                <p className="text-[10px] text-indigo-500">
+                                                                                    {log.received_from && <>From: {log.received_from} </>}
+                                                                                    {log.transferred_to && <>→ To: {log.transferred_to}</>}
+                                                                                </p>
+                                                                            )}
+                                                                            {log.location && <p className="text-[10px] text-indigo-400">Location: {log.location}</p>}
+                                                                            {log.notes && <p className="text-[10px] text-indigo-600/70 italic">{log.notes}</p>}
+                                                                            <p className="text-[10px] text-indigo-300 mt-0.5">{new Date(log.performed_at).toLocaleString('en-LK')}</p>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     ))}
@@ -683,6 +775,35 @@ export default function CitizenVaultPage() {
                                 </span>
                             </div>
                         </div>
+
+                        {/* Court Date Prompt — shown when case is escalated to court */}
+                        {vaultData.status === 'escalated_to_court' && (
+                            <div className="bg-white rounded-2xl shadow-sm border-2 border-orange-200 overflow-hidden">
+                                <div className="flex items-center gap-3 px-6 py-4 bg-orange-600">
+                                    <svg className="w-5 h-5 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                    </svg>
+                                    <div>
+                                        <p className="text-white font-bold text-sm">Court Hearing Required</p>
+                                        <p className="text-orange-100/80 text-xs">Your case has been escalated to court — pick your preferred hearing date</p>
+                                    </div>
+                                </div>
+                                <div className="px-6 py-5">
+                                    <p className="text-sm text-gray-600 mb-4">
+                                        Your challenge has been recorded. You must now select an available court date and time slot for your hearing.
+                                    </p>
+                                    <button
+                                        onClick={() => router.push('/citizen/dashboard?tab=court')}
+                                        className="w-full py-3 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl transition-all flex items-center justify-center space-x-2"
+                                    >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        </svg>
+                                        <span>Pick Court Hearing Date →</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
 
                         {/* Decision Buttons (only if pending) */}
                         {(!vaultData.citizen_decision || vaultData.citizen_decision === 'pending') && (
@@ -975,7 +1096,7 @@ export default function CitizenVaultPage() {
                             <p className="text-blue-800/60 mb-8">
                                 {decisionType === 'accept'
                                     ? 'Your acceptance has been recorded. You can now proceed to make the payment.'
-                                    : 'Your challenge has been submitted and the case has been escalated to court. You will be notified of the hearing date.'}
+                                    : 'Your challenge has been submitted and the case has been escalated to court. Please now pick your preferred court hearing date.'}
                             </p>
 
                             {decisionType === 'accept' && (
@@ -1006,15 +1127,15 @@ export default function CitizenVaultPage() {
                                     <ul className="text-sm text-orange-800 space-y-2">
                                         <li className="flex items-start space-x-2">
                                             <span className="w-5 h-5 bg-orange-200 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-orange-800 mt-0.5">1</span>
-                                            <span>Your case will be reviewed and assigned to a court</span>
+                                            <span>Your challenge evidence has been recorded and the case escalated to court</span>
                                         </li>
                                         <li className="flex items-start space-x-2">
-                                            <span className="w-5 h-5 bg-orange-200 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-orange-800 mt-0.5">2</span>
-                                            <span>You will receive a hearing date via SMS</span>
+                                            <span className="w-5 h-5 bg-orange-500 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-white mt-0.5">2</span>
+                                            <span className="font-semibold text-orange-900">Pick your preferred court hearing date using the button below</span>
                                         </li>
                                         <li className="flex items-start space-x-2">
                                             <span className="w-5 h-5 bg-orange-200 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-orange-800 mt-0.5">3</span>
-                                            <span>You may hire a lawyer through our marketplace</span>
+                                            <span>You may hire a lawyer through our marketplace to represent you</span>
                                         </li>
                                     </ul>
                                 </div>
@@ -1030,6 +1151,17 @@ export default function CitizenVaultPage() {
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                                         </svg>
                                         <span>Proceed to Payment</span>
+                                    </button>
+                                )}
+                                {decisionType === 'dispute' && (
+                                    <button
+                                        onClick={() => router.push('/citizen/dashboard?tab=court')}
+                                        className="w-full py-3 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl transition-all flex items-center justify-center space-x-2"
+                                    >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        </svg>
+                                        <span>Pick Court Hearing Date →</span>
                                     </button>
                                 )}
                                 <button

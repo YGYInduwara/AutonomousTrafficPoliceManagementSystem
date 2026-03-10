@@ -10,6 +10,13 @@ export interface IUser extends Document {
   role: 'user' | 'police' | 'admin' | 'court_staff' | 'judge' | 'lawyer';
   officerId?: string;
   department?: string;
+  branch?: string;
+  bank_account?: {
+    bank_name: string;
+    account_number: string;
+    account_holder: string;
+    branch: string;
+  };
   courtId?: string;
   barCouncilId?: string;
   specialization?: string;
@@ -29,27 +36,35 @@ const UserSchema = new Schema<IUser>(
       type: String,
       required: [true, 'Please provide a name'],
       trim: true,
+      minlength: [2, 'Name must be at least 2 characters'],
+      maxlength: [100, 'Name must not exceed 100 characters'],
     },
     email: {
       type: String,
       required: [true, 'Please provide an email'],
       unique: true,
       lowercase: true,
-      match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please provide a valid email'],
+      trim: true,
+      maxlength: [254, 'Email must not exceed 254 characters'],
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, 'Please provide a valid email address'],
     },
     password: {
       type: String,
       required: [true, 'Please provide a password'],
-      minlength: 6,
+      minlength: [8, 'Password must be at least 8 characters'],
+      maxlength: [128, 'Password must not exceed 128 characters'],
       select: false,
     },
     phone: {
       type: String,
       trim: true,
+      maxlength: [20, 'Phone number must not exceed 20 characters'],
     },
     nic: {
       type: String,
       trim: true,
+      uppercase: true,
+      maxlength: [12, 'NIC must not exceed 12 characters'],
     },
     gender: {
       type: String,
@@ -70,6 +85,17 @@ const UserSchema = new Schema<IUser>(
     department: {
       type: String,
       default: undefined,
+    },
+    branch: {
+      type: String,
+      default: undefined,
+      index: true,
+    },
+    bank_account: {
+      bank_name: { type: String, default: undefined },
+      account_number: { type: String, default: undefined },
+      account_holder: { type: String, default: undefined },
+      branch: { type: String, default: undefined },
     },
     courtId: {
       type: String,
@@ -92,6 +118,8 @@ const UserSchema = new Schema<IUser>(
     hourlyRate: {
       type: Number,
       default: undefined,
+      min: [0, 'Hourly rate cannot be negative'],
+      max: [100000, 'Hourly rate must not exceed 100,000'],
     },
     isVerified: {
       type: Boolean,

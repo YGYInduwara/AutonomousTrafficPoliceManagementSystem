@@ -74,17 +74,20 @@ export async function POST(
 
     const { vault, userId, decoded, user } = resolved;
     const body = await request.json();
-    const { content, doc_id } = body;
+    const content: string = typeof body.content === 'string' ? body.content.trim() : '';
+    const { doc_id } = body;
 
-    if (!content?.trim())
-      return NextResponse.json({ success: false, message: 'content is required' }, { status: 400 });
+    if (!content)
+      return NextResponse.json({ success: false, message: 'Comment content is required.' }, { status: 400 });
+    if (content.length > 2000)
+      return NextResponse.json({ success: false, message: 'Comment must not exceed 2000 characters.' }, { status: 400 });
 
     const commentData: any = {
       vault_id: (vault as any)._id,
       author_id: userId,
       author_role: decoded.role,
       author_name: (user as any)?.name ?? decoded.role,
-      content: content.trim(),
+      content,
     };
     if (doc_id) commentData.doc_id = new mongoose.Types.ObjectId(doc_id);
 

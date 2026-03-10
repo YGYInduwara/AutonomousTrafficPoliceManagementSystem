@@ -4,9 +4,8 @@ export const dynamic = 'force-dynamic';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
 import Link from 'next/link';
+import AdminSidebar from '@/components/AdminSidebar';
 
 interface Policeman {
   _id: string;
@@ -14,7 +13,15 @@ interface Policeman {
   email: string;
   phone?: string;
   role: string;
+  department?: string;
+  branch?: string;
   createdAt: string;
+  bank_account?: {
+    bank_name?: string;
+    account_number?: string;
+    account_holder?: string;
+    branch?: string;
+  };
 }
 
 export default function AdminPolicemans() {
@@ -36,6 +43,12 @@ export default function AdminPolicemans() {
     phone: '',
     password: '',
   });
+  const [bankForm, setBankForm] = useState({
+    bank_name: '',
+    account_number: '',
+    account_holder: '',
+    branch: '',
+  });
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
   const [formLoading, setFormLoading] = useState(false);
@@ -43,14 +56,11 @@ export default function AdminPolicemans() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const menuItems = [
-    { name: 'Dashboard', href: '/admin/dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
-    { name: 'Manage Officers', href: '/admin/policemans', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3a6 6 0 010-12h12a6 6 0 010 12z', active: true },
-    { name: 'Manage Lawyers', href: '/admin/lawyers', icon: 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3' },
-    { name: 'Manage Fines', href: '/admin/fines', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
-    { name: 'All Fines', href: '/admin/all-fines', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
-    { name: 'Violation Map', href: '/admin/locations', icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z' },
-  ];
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    router.push('/login');
+  };
 
   useEffect(() => {
     checkAuth();
@@ -107,6 +117,12 @@ export default function AdminPolicemans() {
       email: policeman.email,
       phone: policeman.phone || '',
       password: '',
+    });
+    setBankForm({
+      bank_name: policeman.bank_account?.bank_name || '',
+      account_number: policeman.bank_account?.account_number || '',
+      account_holder: policeman.bank_account?.account_holder || '',
+      branch: policeman.bank_account?.branch || '',
     });
     setFormError('');
     setFormSuccess('');
@@ -177,6 +193,12 @@ export default function AdminPolicemans() {
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
+        bank_account: {
+          bank_name: bankForm.bank_name.trim(),
+          account_number: bankForm.account_number.trim(),
+          account_holder: bankForm.account_holder.trim(),
+          branch: bankForm.branch.trim(),
+        },
       };
 
       if (formData.password) {
@@ -240,79 +262,58 @@ export default function AdminPolicemans() {
 
   if (loading) {
     return (
-      <>
-        {/* Sidebar */}
-        <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          } fixed left-0 top-0 h-screen w-64 bg-blue-950 text-white shadow-lg transition-transform duration-300 z-40 lg:translate-x-0 lg:relative lg:w-64`}>
-          <div className="p-6 border-b border-blue-800">
-            <h1 className="text-2xl font-bold">Admin Panel</h1>
-            <p className="text-blue-200 text-sm">Traffic Management System</p>
-          </div>
-          <nav className="p-6 space-y-2">
-            {menuItems.map((item, index) => (
-              <Link
-                key={index}
-                href={item.href}
-                className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition ${item.active
-                  ? 'bg-blue-800 text-white'
-                  : 'text-blue-100 hover:bg-blue-800'
-                  }`}
-              >
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                  <path d={item.icon} />
-                </svg>
-                <span className="font-medium">{item.name}</span>
-              </Link>
-            ))}
-          </nav>
-        </aside>
-        <main className="min-h-screen bg-gray-100 py-16">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-center h-96">
-            <div className="text-center">
-              <div className="w-16 h-16 border-4 border-blue-950 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-              <p className="text-blue-950 font-semibold">Loading policemans...</p>
-            </div>
+      <div className="min-h-screen bg-gray-50 flex">
+        <AdminSidebar user={user} sidebarOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={handleLogout} />
+        <main className="flex-1 lg:ml-64 flex items-center justify-center">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-700 font-semibold">Loading officers...</p>
           </div>
         </main>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
-      <main className="min-h-screen bg-gray-100 py-16">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gray-50 flex">
+      <AdminSidebar user={user} sidebarOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={handleLogout} />
+
+      <main className="flex-1 lg:ml-64 min-w-0 flex flex-col min-h-screen">
+        {/* Top bar */}
+        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-4 sm:px-6 py-3.5 flex items-center justify-between flex-shrink-0 shadow-sm">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-gray-100">
+              <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div>
+              <h1 className="text-lg font-black text-gray-900">Manage Police Officers</h1>
+              <p className="text-xs text-gray-400 hidden sm:block">ATPMS · Officer Management</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:block text-xs text-gray-500 font-medium">
+              Welcome, <span className="text-gray-900 font-bold">{user?.name}</span>
+            </span>
+            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 border border-blue-200 rounded-full text-xs font-bold text-blue-700">
+              <span className="w-1.5 h-1.5 bg-blue-600 rounded-full" />
+              Admin
+            </span>
+          </div>
+        </header>
+
+        <div className="flex-1 p-4 sm:p-6">
+          <div className="max-w-6xl mx-auto">
           {/* Header Section */}
-          <div className="mb-8">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <Link
-                  href="/admin/dashboard"
-                  className="inline-flex items-center text-blue-950 hover:text-blue-900 mb-4 text-sm font-semibold"
-                >
-                  <svg
-                    className="w-4 h-4 mr-2"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M15 19l-7-7 7-7"
-                    />
-                  </svg>
-                  Back to Dashboard
-                </Link>
-                <h1 className="text-4xl font-bold text-blue-900">Manage Police Officers</h1>
-                <p className="text-gray-600 mt-2">
-                  Create, update, and manage police officer accounts
-                </p>
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+                <h2 className="text-2xl font-bold text-gray-900">Police Officers</h2>
+                <p className="text-gray-500 text-sm mt-0.5">Create, update, and manage police officer accounts</p>
               </div>
               <button
                 onClick={handleCreateOpen}
-                className="mt-6 sm:mt-0 px-6 py-3 bg-blue-950 text-white font-semibold rounded-lg hover:bg-blue-900 transition flex items-center justify-center"
+                className="px-5 py-2.5 bg-blue-950 text-white font-semibold rounded-lg hover:bg-blue-900 transition flex items-center gap-2"
               >
                 <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -325,7 +326,6 @@ export default function AdminPolicemans() {
                 Add New Officer
               </button>
             </div>
-          </div>
 
           {/* Search Section */}
           <div className="mb-6">
@@ -421,6 +421,9 @@ export default function AdminPolicemans() {
                         Phone
                       </th>
                       <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
+                        Branch / Bank
+                      </th>
+                      <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
                         Date Added
                       </th>
                       <th className="px-6 py-4 text-right text-sm font-semibold text-gray-900">
@@ -444,6 +447,14 @@ export default function AdminPolicemans() {
                         <td className="px-6 py-4 text-sm text-gray-600">{policeman.email}</td>
                         <td className="px-6 py-4 text-sm text-gray-600">
                           {policeman.phone || 'N/A'}
+                        </td>
+                        <td className="px-6 py-4 text-sm">
+                          <p className="text-gray-700 font-medium">{policeman.branch || <span className="text-gray-400">No station</span>}</p>
+                          {policeman.bank_account?.account_number ? (
+                            <p className="text-xs text-green-600 mt-0.5">Bank set</p>
+                          ) : (
+                            <p className="text-xs text-yellow-600 mt-0.5">No bank account</p>
+                          )}
                         </td>
                         <td className="px-6 py-4 text-sm text-gray-600">
                           {new Date(policeman.createdAt).toLocaleDateString()}
@@ -496,6 +507,7 @@ export default function AdminPolicemans() {
                 </table>
               </div>
             )}
+          </div>
           </div>
         </div>
       </main>
@@ -602,7 +614,7 @@ export default function AdminPolicemans() {
       {/* Edit Modal */}
       {showEditModal && selectedPoliceman && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
             <h2 className="text-2xl font-bold text-blue-950 mb-4">Edit Police Officer</h2>
 
             {formError && (
@@ -674,6 +686,36 @@ export default function AdminPolicemans() {
                   placeholder="••••••••"
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-500 focus:border-blue-950 focus:ring-1 focus:ring-blue-950 outline-none"
                 />
+              </div>
+
+              {/* Bank Account */}
+              <div className="border-t border-gray-100 pt-4">
+                <p className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
+                  <svg className="w-4 h-4 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                  </svg>
+                  Department Bank Account
+                  <span className="text-xs text-gray-400 font-normal">(for GovPay)</span>
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  {([
+                    { key: 'bank_name',      label: 'Bank Name',       placeholder: 'e.g. Bank of Ceylon' },
+                    { key: 'account_number', label: 'Account Number',  placeholder: 'e.g. 8001234567' },
+                    { key: 'account_holder', label: 'Account Holder',  placeholder: 'e.g. Traffic Police Colombo' },
+                    { key: 'branch',         label: 'Bank Branch',     placeholder: 'e.g. Colombo Fort' },
+                  ] as { key: keyof typeof bankForm; label: string; placeholder: string }[]).map(f => (
+                    <div key={f.key}>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">{f.label}</label>
+                      <input
+                        type="text"
+                        value={bankForm[f.key]}
+                        onChange={e => setBankForm(prev => ({ ...prev, [f.key]: e.target.value }))}
+                        placeholder={f.placeholder}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:border-blue-950 focus:ring-1 focus:ring-blue-950 outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="flex space-x-3 pt-4">
@@ -757,6 +799,6 @@ export default function AdminPolicemans() {
         </div>
       )}
 
-    </>
+    </div>
   );
 }

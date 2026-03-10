@@ -1,928 +1,1448 @@
-﻿'use client';
+'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
-interface Vault {
-  _id: string;
-  vault_id: string;
-  fine_id: {
-    driver_name: string;
-    vehicle_number: string;
-    violation_name: string;
-    fine_amount: number;
-    recorded_at: string;
-  };
-  status: 'open' | 'under_review' | 'escalated_to_court' | 'closed' | 'archived';
-  citizen_decision: 'pending' | 'accept' | 'dispute';
-  allowed_users?: string[];
-  opened_at: string;
+type Tab = 'overview' | 'fines' | 'court' | 'lawyer' | 'documents' | 'payments' | 'profile';
+
+const PAYMENT_METHODS = ['card', 'bank_transfer', 'online', 'cash', 'wallet'] as const;
+
+/* ─── Icon helper ───────────────────────────────────────────────────────── */
+function Icon({ d, className = 'w-5 h-5' }: { d: string; className?: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} />
+    </svg>
+  );
 }
 
-interface Recommendation {
-  rank: number;
-  name: string;
-  match_score: number;
-  within_budget: boolean;
-  explanation: string;
-  _id?: string;
-  specialization?: string;
-  rating?: number;
-  hourlyRate?: number;
-  phone?: string;
-}
+const P = {
+  home:     'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
+  doc:      'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
+  cal:      'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+  users:    'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
+  folder:   'M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z',
+  card:     'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
+  user:     'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+  logout:   'M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1',
+  menu:     'M4 6h16M4 12h16M4 18h16',
+  search:   'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z',
+  refresh:  'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15',
+  chat:     'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z',
+  ai:       'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z',
+  warn:     'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z',
+  x:        'M6 18L18 6M6 6l12 12',
+  shield:   'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
+};
 
-interface Lawyer {
-  _id: string;
-  name: string;
-  specialization: string;
-  rating: number;
-  hourlyRate: number;
-  casesHandled: number;
-  experienceLevel: string;
-  phone: string;
-  email: string;
-}
+/* ─── Nav groups ────────────────────────────────────────────────────────── */
+const NAV_GROUPS: { label: string; items: { id: Tab; label: string; icon: string }[] }[] = [
+  {
+    label: 'MY ACCOUNT',
+    items: [
+      { id: 'overview',  label: 'Overview',      icon: P.home },
+      { id: 'fines',     label: 'My Fines',       icon: P.doc },
+    ],
+  },
+  {
+    label: 'LEGAL',
+    items: [
+      { id: 'court',  label: 'Court Hearing', icon: P.cal },
+      { id: 'lawyer', label: 'My Lawyer',     icon: P.users },
+    ],
+  },
+  {
+    label: 'CASE FILES',
+    items: [
+      { id: 'documents', label: 'Documents', icon: P.folder },
+      { id: 'payments',  label: 'Payments',  icon: P.card },
+    ],
+  },
+  {
+    label: 'ACCOUNT',
+    items: [
+      { id: 'profile', label: 'My Profile', icon: P.user },
+    ],
+  },
+];
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   COMPONENT
+═══════════════════════════════════════════════════════════════════════════ */
 export default function CitizenDashboard() {
   const router = useRouter();
-  const [vaults, setVaults] = useState<Vault[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [user, setUser] = useState<any>(null);
+  const searchParams = useSearchParams();
+  const initialTab = (searchParams.get('tab') as Tab) ?? 'overview';
+  const [tab, setTab]               = useState<Tab>(initialTab);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [user, setUser]             = useState<any>(null);
+  const [token, setToken]           = useState('');
+  const [clock, setClock]           = useState('');
 
-  // AI Lawyer Recommendation state
-  const [aiVault, setAiVault] = useState<Vault | null>(null);
-  const [aiBudget, setAiBudget] = useState('');
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiResults, setAiResults] = useState<Recommendation[]>([]);
-  const [aiError, setAiError] = useState('');
+  /* Vaults & fines */
+  const [vaults, setVaults]                 = useState<any[]>([]);
+  const [vaultsLoading, setVaultsLoading]   = useState(false);
 
-  // Book Lawyer state
-  const [bookingVault, setBookingVault] = useState<Vault | null>(null);
-  const [lawyers, setLawyers] = useState<Lawyer[]>([]);
-  const [lawyersLoading, setLawyersLoading] = useState(false);
-  const [selectedLawyerId, setSelectedLawyerId] = useState('');
+  /* Court */
+  const [courtSlots, setCourtSlots]         = useState<any[]>([]);
+  const [courtLoading, setCourtLoading]     = useState(false);
+  const [mySchedules, setMySchedules]       = useState<any[]>([]);
+  const [bookingVaultId, setBookingVaultId] = useState('');
+  const [bookingSlotId, setBookingSlotId]   = useState('');
   const [bookingLoading, setBookingLoading] = useState(false);
-  const [bookingSuccess, setBookingSuccess] = useState('');
-  const [bookingError, setBookingError] = useState('');
-  const [lawyerSearch, setLawyerSearch] = useState('');
+  const [bookingMsg, setBookingMsg]         = useState({ type: '', text: '' });
 
-  useEffect(() => {
-    const checkAuth = () => {
-      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
-      const userData = localStorage.getItem('user') || localStorage.getItem('citizen_user');
+  /* Lawyer */
+  const [lawyers, setLawyers]                         = useState<any[]>([]);
+  const [lawyersLoading, setLawyersLoading]           = useState(false);
+  const [selectedLawyerId, setSelectedLawyerId]       = useState('');
+  const [lawyerVaultId, setLawyerVaultId]             = useState('');
+  const [lawyerBookingLoading, setLawyerBookingLoading] = useState(false);
+  const [lawyerMsg, setLawyerMsg]                     = useState({ type: '', text: '' });
+  const [aiBudget, setAiBudget]                       = useState('');
+  const [aiVaultId, setAiVaultId]                     = useState('');
+  const [aiLoading, setAiLoading]                     = useState(false);
+  const [aiResults, setAiResults]                     = useState<any[]>([]);
+  const [aiError, setAiError]                         = useState('');
 
-      if (!token || !userData) {
-        router.push('/login');
-        return;
-      }
+  /* Per-vault inline panels */
+  const [activePanel, setActivePanel]         = useState<{ vaultId: string; type: 'book' | 'ai' } | null>(null);
+  const [panelLawyerId, setPanelLawyerId]     = useState('');
+  const [panelBudget, setPanelBudget]         = useState('');
+  const [panelBookingLoading, setPanelBookingLoading] = useState(false);
+  const [panelBookingMsg, setPanelBookingMsg] = useState({ type: '', text: '' });
+  const [panelAiLoading, setPanelAiLoading]   = useState(false);
+  const [panelAiResults, setPanelAiResults]   = useState<any[]>([]);
+  const [panelAiError, setPanelAiError]       = useState('');
 
-      try {
-        const parsedUser = JSON.parse(userData);
-        if (parsedUser.role !== 'user') {
-          router.push('/login');
-          return;
-        }
-        setUser(parsedUser);
-        fetchVaults(token);
-      } catch {
-        router.push('/login');
-      }
-    };
+  /* Payments */
+  const [payVaultId, setPayVaultId]   = useState('');
+  const [payMethod, setPayMethod]     = useState<typeof PAYMENT_METHODS[number]>('card');
+  const [payLoading, setPayLoading]   = useState(false);
+  const [payMsg, setPayMsg]           = useState({ type: '', text: '' });
 
-    checkAuth();
-  }, [router]);
+  /* Profile */
+  const [profileForm, setProfileForm]       = useState({ name: '', email: '', phone: '', nic: '' });
 
-  const fetchVaults = async (token: string) => {
-    try {
-      const res = await fetch('/api/vaults', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-      });
+  /* Password reset (OTP flow) */
+  type PwStep = 'idle' | 'form' | 'otp' | 'done';
+  const [pwStep,          setPwStep]          = useState<PwStep>('idle');
+  const [pwNewPass,       setPwNewPass]       = useState('');
+  const [pwConfirmPass,   setPwConfirmPass]   = useState('');
+  const [pwOtp,           setPwOtp]           = useState('');
+  const [pwEmailHint,     setPwEmailHint]     = useState('');
+  const [pwBusy,          setPwBusy]          = useState(false);
+  const [pwMsg,           setPwMsg]           = useState('');
+  const [pwErr,           setPwErr]           = useState('');
 
-      const data = await res.json();
-      if (data.success) {
-        setVaults(data.vaults || []);
-      } else {
-        setError(data.message || 'Failed to fetch vaults');
-      }
-    } catch {
-      setError('Failed to load vaults');
-    } finally {
-      setLoading(false);
-    }
+  const resetPwFlow = () => {
+    setPwStep('idle'); setPwNewPass(''); setPwConfirmPass('');
+    setPwOtp(''); setPwEmailHint(''); setPwMsg(''); setPwErr('');
   };
 
+  const validatePw = (pw: string): string | null => {
+    if (!pw) return 'Password is required.';
+    if (pw.length < 8) return 'Password must be at least 8 characters.';
+    if (pw.length > 128) return 'Password must not exceed 128 characters.';
+    if (!/[A-Z]/.test(pw)) return 'Must contain at least one uppercase letter.';
+    if (!/[a-z]/.test(pw)) return 'Must contain at least one lowercase letter.';
+    if (!/[0-9]/.test(pw)) return 'Must contain at least one number.';
+    if (!/[^A-Za-z0-9]/.test(pw)) return 'Must contain at least one special character (e.g. @, #, !).';
+    return null;
+  };
+
+  const sendPwOtp = async () => {
+    if (!pwNewPass || !pwConfirmPass) { setPwErr('Please enter and confirm your new password.'); return; }
+    const pwCheck = validatePw(pwNewPass);
+    if (pwCheck) { setPwErr(pwCheck); return; }
+    if (pwNewPass !== pwConfirmPass)   { setPwErr('Passwords do not match.'); return; }
+    setPwErr(''); setPwBusy(true);
+    try {
+      const res = await fetch('/api/auth/reset-password-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'send' }),
+      });
+      const d = await res.json();
+      if (!d.success) { setPwErr(d.message || 'Failed to send OTP.'); return; }
+      setPwEmailHint(d.email_hint || '');
+      setPwMsg(d.message);
+      setPwStep('otp');
+    } catch { setPwErr('Network error. Please try again.'); }
+    finally { setPwBusy(false); }
+  };
+
+  const verifyPwOtp = async () => {
+    if (!/^\d{6}$/.test(pwOtp.trim())) { setPwErr('OTP must be exactly 6 digits.'); return; }
+    setPwErr(''); setPwBusy(true);
+    try {
+      const res = await fetch('/api/auth/reset-password-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'verify', otp: pwOtp.trim(), newPassword: pwNewPass }),
+      });
+      const d = await res.json();
+      if (!d.success) { setPwErr(d.message || 'Invalid OTP.'); return; }
+      setPwMsg('Password updated successfully!');
+      setPwStep('done');
+    } catch { setPwErr('Network error. Please try again.'); }
+    finally { setPwBusy(false); }
+  };
+
+  /* Search */
+  const [vaultSearch, setVaultSearch]       = useState('');
+  const [searchFocused, setSearchFocused]   = useState(false);
+
+  /* Clock */
+  useEffect(() => {
+    const tick = () =>
+      setClock(new Date().toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  /* Auth */
+  useEffect(() => {
+    const t = localStorage.getItem('citizen_token') || localStorage.getItem('token') || '';
+    const userData = localStorage.getItem('user') || localStorage.getItem('citizen_user');
+    if (!t || !userData) { router.push('/login'); return; }
+    try {
+      const u = JSON.parse(userData);
+      if (u.role !== 'user') { router.push('/login'); return; }
+      setUser(u);
+      setToken(t);
+      setProfileForm({ name: u.name || '', email: u.email || '', phone: u.phone || '', nic: u.nic || '' });
+    } catch { router.push('/login'); }
+  }, [router]);
+
+  /* Fetchers */
+  const fetchVaults = useCallback(async () => {
+    if (!token) return;
+    setVaultsLoading(true);
+    try {
+      const res = await fetch('/api/vaults', { headers: { Authorization: `Bearer ${token}` } });
+      const d = await res.json();
+      if (d.success) setVaults(d.vaults || []);
+    } catch { /* silent */ } finally { setVaultsLoading(false); }
+  }, [token]);
+
+  const fetchCourtSlots = useCallback(async () => {
+    if (!token) return;
+    setCourtLoading(true);
+    try {
+      const [slotsRes, myRes] = await Promise.all([
+        fetch('/api/court/availability?available_only=true', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/court/schedules/my', { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+      const slotsData = await slotsRes.json();
+      const myData = await myRes.json();
+      if (slotsData.success) setCourtSlots(slotsData.data || []);
+      if (myData.success) setMySchedules(myData.data || myData.schedules || []);
+    } catch { /* silent */ } finally { setCourtLoading(false); }
+  }, [token]);
+
+  const fetchLawyers = useCallback(async () => {
+    if (!token) return;
+    setLawyersLoading(true);
+    try {
+      const res = await fetch('/api/lawyers?limit=50', { headers: { Authorization: `Bearer ${token}` } });
+      const d = await res.json();
+      setLawyers(d.data || d.lawyers || []);
+    } catch { /* silent */ } finally { setLawyersLoading(false); }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    if (['overview', 'fines', 'documents', 'payments'].includes(tab)) fetchVaults();
+    if (tab === 'court') fetchCourtSlots();
+    if (tab === 'lawyer') { fetchVaults(); fetchLawyers(); }
+    if (tab === 'profile') {
+      // Fetch fresh profile from DB so email + phone are always current
+      fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.json())
+        .then(d => {
+          if (d.success && d.user) {
+            setUser(d.user);
+            setProfileForm({ name: d.user.name || '', email: d.user.email || '', phone: d.user.phone || '', nic: d.user.nic || '' });
+            localStorage.setItem('user', JSON.stringify(d.user));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [tab, token, fetchVaults, fetchCourtSlots, fetchLawyers]);
+
+  /* Actions */
   const handleLogout = () => {
-    localStorage.removeItem('citizen_token');
-    localStorage.removeItem('citizen_nic');
-    localStorage.removeItem('current_vault_id');
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    ['citizen_token', 'citizen_nic', 'current_vault_id', 'token', 'user', 'citizen_user'].forEach(k =>
+      localStorage.removeItem(k));
     router.push('/login');
   };
 
-  const openAiModal = (e: React.MouseEvent, vault: Vault) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setAiVault(vault);
-    setAiBudget('');
-    setAiResults([]);
-    setAiError('');
-  };
-
-  const closeAiModal = () => {
-    setAiVault(null);
-    setAiBudget('');
-    setAiResults([]);
-    setAiError('');
-    setAiLoading(false);
-  };
-
-  // â”€â”€ Book Lawyer handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const openBookingModal = async (e: React.MouseEvent, vault: Vault) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setBookingVault(vault);
-    setSelectedLawyerId('');
-    setBookingSuccess('');
-    setBookingError('');
-    setLawyerSearch('');
-    setLawyersLoading(true);
-    try {
-      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
-      const res = await fetch('/api/lawyers?limit=50', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      setLawyers(data.data || []);
-    } catch {
-      setBookingError('Failed to load lawyers. Please try again.');
-    } finally {
-      setLawyersLoading(false);
-    }
-  };
-
-  const closeBookingModal = () => {
-    setBookingVault(null);
-    setSelectedLawyerId('');
-    setBookingSuccess('');
-    setBookingError('');
-    setLawyerSearch('');
-  };
-
-  const handleBookLawyer = async () => {
-    if (!bookingVault || !selectedLawyerId) return;
+  const bookCourt = async () => {
+    if (!bookingVaultId || !bookingSlotId) { setBookingMsg({ type: 'error', text: 'Select a case and a time slot.' }); return; }
     setBookingLoading(true);
-    setBookingError('');
+    setBookingMsg({ type: '', text: '' });
     try {
-      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
-      const res = await fetch(`/api/vaults/${bookingVault.vault_id}/lawyer`, {
+      const res = await fetch('/api/court/schedules/book', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ vault_id: bookingVaultId, availability_id: bookingSlotId }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        setBookingMsg({ type: 'success', text: 'Court hearing booked successfully!' });
+        setBookingVaultId(''); setBookingSlotId('');
+        fetchCourtSlots();
+      } else { setBookingMsg({ type: 'error', text: d.message || 'Booking failed.' }); }
+    } catch { setBookingMsg({ type: 'error', text: 'Network error.' }); }
+    finally { setBookingLoading(false); }
+  };
+
+  const bookLawyer = async () => {
+    if (!lawyerVaultId || !selectedLawyerId) { setLawyerMsg({ type: 'error', text: 'Select a case and a lawyer.' }); return; }
+    setLawyerBookingLoading(true);
+    setLawyerMsg({ type: '', text: '' });
+    try {
+      const res = await fetch(`/api/vaults/${lawyerVaultId}/lawyer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ lawyer_id: selectedLawyerId }),
       });
-      const data = await res.json();
-      if (!data.success) {
-        setBookingError(data.message || 'Failed to book lawyer');
-      } else {
-        setBookingSuccess('Lawyer booked! Opening chat...');
-        setTimeout(() => {
-          closeBookingModal();
-          router.push(`/citizen/chat/${bookingVault.vault_id}`);
-        }, 1500);
-      }
-    } catch {
-      setBookingError('Network error. Please try again.');
-    } finally {
-      setBookingLoading(false);
-    }
+      const d = await res.json();
+      if (d.success) {
+        setLawyerMsg({ type: 'success', text: 'Lawyer booked! Redirecting to chat...' });
+        setTimeout(() => router.push(`/citizen/chat/${lawyerVaultId}`), 1500);
+      } else { setLawyerMsg({ type: 'error', text: d.message || 'Failed to book lawyer.' }); }
+    } catch { setLawyerMsg({ type: 'error', text: 'Network error.' }); }
+    finally { setLawyerBookingLoading(false); }
   };
 
   const getAiRecommendations = async () => {
-    if (!aiVault) return;
+    const vault = vaults.find(v => v.vault_id === aiVaultId);
+    if (!vault || !aiBudget) { setAiError('Select a case and enter a budget.'); return; }
     const budgetNum = Number(aiBudget);
-    if (!budgetNum || budgetNum <= 0) {
-      setAiError('Please enter a valid hourly budget (greater than 0).');
-      return;
-    }
-
-    setAiLoading(true);
-    setAiError('');
-    setAiResults([]);
-
+    if (!budgetNum || budgetNum <= 0) { setAiError('Enter a valid budget.'); return; }
+    setAiLoading(true); setAiError(''); setAiResults([]);
     try {
-      const token = localStorage.getItem('citizen_token') || localStorage.getItem('token');
       const res = await fetch('/api/ai/recommend-lawyer', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          violation_name: aiVault.fine_id.violation_name,
-          fine_amount: aiVault.fine_id.fine_amount,
-          case_status: aiVault.status,
-          budget: budgetNum,
-          case_severity: aiVault.fine_id.fine_amount >= 15000 ? 'high' : aiVault.fine_id.fine_amount >= 5000 ? 'medium' : 'low',
-        }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ violation_name: vault.fine_id?.violation_name, fine_amount: vault.fine_id?.fine_amount, budget: budgetNum }),
       });
+      const d = await res.json();
+      if (d.success) setAiResults(d.recommendations || []);
+      else setAiError(d.message || 'No recommendations found.');
+    } catch { setAiError('AI service unavailable.'); }
+    finally { setAiLoading(false); }
+  };
 
-      const data = await res.json();
-
-      if (!data.success) {
-        setAiError(data.message || 'Failed to get recommendations.');
-      } else {
-        setAiResults(data.recommendations || []);
-      }
-    } catch {
-      setAiError('Network error. Please check your connection and try again.');
-    } finally {
-      setAiLoading(false);
+  const togglePanel = (vaultId: string, type: 'book' | 'ai') => {
+    if (activePanel?.vaultId === vaultId && activePanel.type === type) {
+      setActivePanel(null);
+    } else {
+      setActivePanel({ vaultId, type });
+      setPanelLawyerId(''); setPanelBudget('');
+      setPanelBookingMsg({ type: '', text: '' });
+      setPanelAiResults([]); setPanelAiError('');
+      if (type === 'book' && lawyers.length === 0) fetchLawyers();
     }
   };
 
-  const renderStars = (rating: number) => (
-    <div className="flex items-center space-x-0.5">
-      {[1, 2, 3, 4, 5].map((star) => (
-        <svg
-          key={star}
-          className={`w-3.5 h-3.5 ${star <= Math.round(rating) ? 'text-yellow-400' : 'text-gray-300'}`}
-          fill="currentColor"
-          viewBox="0 0 20 20"
-        >
-          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-        </svg>
-      ))}
+  const bookLawyerInline = async (vault: any) => {
+    if (!panelLawyerId) { setPanelBookingMsg({ type: 'error', text: 'Select a lawyer.' }); return; }
+    setPanelBookingLoading(true);
+    setPanelBookingMsg({ type: '', text: '' });
+    try {
+      const res = await fetch(`/api/vaults/${vault.vault_id}/lawyer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ lawyer_id: panelLawyerId }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        setPanelBookingMsg({ type: 'success', text: 'Lawyer booked! Redirecting to chat...' });
+        fetchVaults();
+        setTimeout(() => router.push(`/citizen/chat/${vault.vault_id}`), 1500);
+      } else { setPanelBookingMsg({ type: 'error', text: d.message || 'Failed to book lawyer.' }); }
+    } catch { setPanelBookingMsg({ type: 'error', text: 'Network error.' }); }
+    finally { setPanelBookingLoading(false); }
+  };
+
+  const getAiInline = async (vault: any) => {
+    const budgetNum = Number(panelBudget);
+    if (!budgetNum || budgetNum <= 0) { setPanelAiError('Enter a valid budget (LKR/hr).'); return; }
+    setPanelAiLoading(true); setPanelAiError(''); setPanelAiResults([]);
+    try {
+      const res = await fetch('/api/ai/recommend-lawyer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ violation_name: vault.fine_id?.violation_name, fine_amount: vault.fine_id?.fine_amount, budget: budgetNum }),
+      });
+      const d = await res.json();
+      if (d.success) setPanelAiResults(d.recommendations || []);
+      else setPanelAiError(d.message || 'No recommendations found.');
+    } catch { setPanelAiError('AI service unavailable.'); }
+    finally { setPanelAiLoading(false); }
+  };
+
+  const payFine = async () => {
+    const vault = vaults.find(v => v.vault_id === payVaultId);
+    if (!vault) { setPayMsg({ type: 'error', text: 'Select a case.' }); return; }
+    setPayLoading(true); setPayMsg({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          vault_id: vault.vault_id,
+          fine_id: vault.fine_id?._id,
+          amount: vault.fine_id?.fine_amount,
+          payment_method: payMethod,
+        }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        setPayMsg({ type: 'success', text: 'Payment submitted successfully!' });
+        setPayVaultId(''); fetchVaults();
+      } else { setPayMsg({ type: 'error', text: d.message || 'Payment failed.' }); }
+    } catch { setPayMsg({ type: 'error', text: 'Network error.' }); }
+    finally { setPayLoading(false); }
+  };
+
+
+  /* Helpers */
+  const vaultStatusCfg = (s: string) => {
+    const m: Record<string, { cls: string; dot: string }> = {
+      open:               { cls: 'bg-blue-100 text-blue-800',   dot: 'bg-blue-500' },
+      under_review:       { cls: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500' },
+      escalated_to_court: { cls: 'bg-purple-100 text-purple-800', dot: 'bg-purple-500' },
+      closed:             { cls: 'bg-gray-100 text-gray-500',   dot: 'bg-gray-400' },
+      archived:           { cls: 'bg-gray-100 text-gray-400',   dot: 'bg-gray-300' },
+    };
+    return m[s] || { cls: 'bg-gray-100 text-gray-600', dot: 'bg-gray-400' };
+  };
+
+  function VaultBadge({ status }: { status: string }) {
+    const { cls, dot } = vaultStatusCfg(status);
+    return (
+      <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${cls}`}>
+        <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
+        {status?.replace(/_/g, ' ') || '—'}
+      </span>
+    );
+  }
+
+  const fineStatusColor = (s: string) => {
+    if (s === 'paid')                   return 'bg-green-100 text-green-700';
+    if (s === 'pending' || s === 'issued') return 'bg-amber-100 text-amber-700';
+    if (s === 'disputed')               return 'bg-red-100 text-red-700';
+    return 'bg-gray-100 text-gray-600';
+  };
+
+  const hasLawyer     = (v: any) => (v.allowed_users?.length || 0) > 2;
+  const unpaidVaults  = vaults.filter(v => v.fine_id?.status !== 'paid' && !['closed', 'archived'].includes(v.status));
+  const filteredVaults = vaultSearch.trim()
+    ? vaults.filter(v =>
+        v.vault_id?.toLowerCase().includes(vaultSearch.toLowerCase()) ||
+        v.fine_id?.violation_name?.toLowerCase().includes(vaultSearch.toLowerCase()))
+    : vaults;
+
+  const tabLabel = NAV_GROUPS.flatMap(g => g.items).find(i => i.id === tab)?.label || 'Dashboard';
+
+  const Spinner = () => (
+    <div className="flex justify-center py-14">
+      <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
     </div>
   );
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'open':
-        return 'bg-blue-100 text-blue-700';
-      case 'under_review':
-        return 'bg-yellow-100 text-yellow-700';
-      case 'escalated_to_court':
-        return 'bg-orange-100 text-orange-700';
-      case 'closed':
-        return 'bg-gray-100 text-gray-700';
-      case 'archived':
-        return 'bg-slate-100 text-slate-700';
-      default:
-        return 'bg-blue-100 text-blue-700';
-    }
-  };
+  const Alert = ({ type, text }: { type: string; text: string }) => (
+    <div className={`px-4 py-3 rounded-lg text-sm font-semibold border
+      ${type === 'success' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+      {text}
+    </div>
+  );
 
-  const getDecisionColor = (decision: string) => {
-    switch (decision) {
-      case 'accept':
-        return 'bg-green-100 text-green-700';
-      case 'dispute':
-        return 'bg-red-100 text-red-700';
-      case 'pending':
-        return 'bg-gray-100 text-gray-700';
-      default:
-        return 'bg-gray-100 text-gray-700';
-    }
-  };
-
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString('en-LK', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
-
+  /* ═══ RENDER ════════════════════════════════════════════════════════════ */
   return (
-    <div className="min-h-screen bg-blue-50/50">
-      {/* Sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 w-72 bg-blue-950 transform ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        } lg:translate-x-0 transition-transform duration-300 z-50`}
-      >
-        <div className="flex flex-col h-full">
-          <div className="p-6 border-b border-white/10">
-            <Link href="/citizen/dashboard" className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
-              <div>
-                <span className="text-white font-bold text-xl block">ATPMS</span>
-                <span className="text-blue-200/60 text-xs">Citizen Portal</span>
-              </div>
-            </Link>
-          </div>
+    <div className="min-h-screen bg-gray-50 flex">
 
-          <div className="p-6 border-b border-white/10">
-            <div className="flex items-center space-x-3">
-              <div className="w-12 h-12 bg-blue-800 rounded-full flex items-center justify-center">
-                <svg
-                  className="w-6 h-6 text-white"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                  />
-                </svg>
-              </div>
-              <div>
-                <div className="text-white font-semibold">{user?.name || 'Citizen'}</div>
-                <div className="text-blue-200/60 text-sm">{user?.nic || 'NIC'}</div>
-              </div>
+      {/* ──────────────────────── SIDEBAR ──────────────────────────────── */}
+      <aside
+        className={`fixed inset-y-0 left-0 w-64 bg-blue-950 flex flex-col z-50 transition-transform duration-300 ease-in-out
+          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
+      >
+        {/* Brand */}
+        <div className="px-5 py-5 border-b border-white/10 flex-shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 bg-blue-700 rounded-xl flex items-center justify-center flex-shrink-0 shadow-lg shadow-blue-950/40">
+              <img src="/logo.png" alt="ATPMS" className="w-7 h-7 object-contain"
+                onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+            </div>
+            <div>
+              <p className="text-white font-black text-base leading-none tracking-tight">ATPMS</p>
+              <p className="text-blue-300 text-[11px] mt-0.5 font-medium">Citizen Portal</p>
             </div>
           </div>
+        </div>
 
-          <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-            <Link
-              href="/citizen/dashboard"
-              className="flex items-center space-x-3 px-4 py-3 rounded-xl bg-white text-blue-950 font-medium"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
-                />
-              </svg>
-              <span>My Vaults</span>
-            </Link>
-
-            <Link
-              href="/citizen/profile"
-              className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 hover:text-white transition-all"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <span>Profile</span>
-            </Link>
-
-            <Link
-              href="/lawyer/marketplace"
-              className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 hover:text-white transition-all"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                />
-              </svg>
-              <span>Find Lawyer</span>
-            </Link>
-          </nav>
-
-          <div className="p-4 border-t border-white/10">
-            <button
-              onClick={handleLogout}
-              className="w-full flex items-center space-x-2 px-4 py-3 bg-red-600/20 hover:bg-red-600/40 text-red-200 rounded-xl transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                />
-              </svg>
-              <span className="font-medium">Logout</span>
-            </button>
+        {/* User card */}
+        <div className="px-4 py-4 border-b border-white/10 flex-shrink-0">
+          <div className="flex items-center gap-3 p-3 bg-blue-900 rounded-xl">
+            <div className="w-10 h-10 bg-blue-700 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+              {user?.name?.charAt(0)?.toUpperCase() || 'C'}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-white text-sm font-semibold truncate">{user?.name || 'Citizen'}</p>
+              <p className="text-blue-300 text-[11px] truncate">{user?.nic || 'Citizen Account'}</p>
+            </div>
+            <span className="w-2.5 h-2.5 bg-green-400 rounded-full flex-shrink-0 ring-2 ring-blue-950" />
           </div>
+          <p className="text-center text-blue-300/60 text-xs font-mono mt-2.5 tabular-nums">{clock}</p>
+        </div>
+
+        {/* Nav */}
+        <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-5">
+          {NAV_GROUPS.map(group => (
+            <div key={group.label}>
+              <p className="text-blue-300/70 text-[10px] font-bold uppercase tracking-widest px-2 mb-1.5 select-none">
+                {group.label}
+              </p>
+              <div className="space-y-0.5">
+                {group.items.map(item => {
+                  const active = tab === item.id;
+                  const badge = item.id === 'fines' ? unpaidVaults.length : 0;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => { setTab(item.id); setSidebarOpen(false); }}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left transition-all duration-150
+                        ${active
+                          ? 'bg-blue-700 text-white shadow-sm'
+                          : 'text-blue-200 hover:bg-blue-900 hover:text-white'}`}
+                    >
+                      <Icon d={item.icon} className="w-4 h-4 flex-shrink-0" />
+                      <span className="font-medium flex-1">{item.label}</span>
+                      {badge > 0 && (
+                        <span className={`text-[10px] font-bold min-w-[18px] h-[18px] flex items-center justify-center px-1 rounded-full
+                          ${active ? 'bg-white/20 text-white' : 'bg-red-500 text-white'}`}>
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+
+          {/* Safety Hub — standalone link */}
+          <div>
+            <p className="text-blue-300/70 text-[10px] font-bold uppercase tracking-widest px-2 mb-1.5 select-none">
+              SAFETY
+            </p>
+            <div className="space-y-0.5">
+              <Link
+                href="/citizen/safety"
+                onClick={() => setSidebarOpen(false)}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left transition-all duration-150 text-blue-200 hover:bg-blue-900 hover:text-white"
+              >
+                <Icon d={P.shield} className="w-4 h-4 flex-shrink-0" />
+                <span className="font-medium flex-1">Safety Hub</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-500 text-white">SOS</span>
+              </Link>
+            </div>
+          </div>
+        </nav>
+
+        {/* Footer */}
+        <div className="px-3 pb-4 pt-3 border-t border-white/10 flex-shrink-0">
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors"
+          >
+            <Icon d={P.logout} className="w-4 h-4" />
+            <span className="font-medium">Sign Out</span>
+          </button>
         </div>
       </aside>
 
       {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        ></div>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
-      {/* Main Content */}
-      <main className="lg:ml-72">
-        {/* Header */}
-        <header className="sticky top-0 z-30 bg-white border-b border-blue-100">
-          <div className="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4">
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-lg hover:bg-blue-50"
-              >
-                <svg className="w-6 h-6 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 6h16M4 12h16M4 18h16"
-                  />
-                </svg>
-              </button>
-              <div>
-                <h1 className="text-xl font-bold text-blue-950">My Evidence Vaults</h1>
-                <p className="text-sm text-blue-800/60">Review and respond to traffic violations</p>
-              </div>
+      {/* ──────────────────────── MAIN ─────────────────────────────────── */}
+      <main className="flex-1 lg:ml-64 min-w-0 flex flex-col min-h-screen">
+
+        {/* Top bar */}
+        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-4 sm:px-6 py-3.5 flex items-center justify-between flex-shrink-0 shadow-sm">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-gray-100 transition-colors">
+              <Icon d={P.menu} className="w-5 h-5 text-gray-600" />
+            </button>
+            <div>
+              <h1 className="text-lg font-black text-gray-900">{tabLabel}</h1>
+              <p className="text-xs text-gray-400 hidden sm:block">ATPMS · Citizen Portal</p>
             </div>
           </div>
+          {unpaidVaults.length > 0 && (
+            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 border border-red-200 rounded-full text-xs font-bold text-red-700 cursor-pointer"
+              onClick={() => setTab('fines')}>
+              <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
+              {unpaidVaults.length} unpaid fine{unpaidVaults.length > 1 ? 's' : ''}
+            </span>
+          )}
         </header>
 
-        <div className="p-4 sm:p-6 lg:p-8">
-          {error && (
-            <div className="bg-red-50 border-2 border-red-200 rounded-xl p-4 mb-6">
-              <div className="flex items-start space-x-3">
-                <svg className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <p className="text-red-800 text-sm">{error}</p>
-              </div>
-            </div>
-          )}
+        <div className="flex-1 p-4 sm:p-6">
 
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="text-center">
-                <div className="w-12 h-12 border-4 border-blue-200 border-t-blue-950 rounded-full animate-spin mx-auto mb-4"></div>
-                <p className="text-blue-800/60">Loading your vaults...</p>
-              </div>
-            </div>
-          ) : vaults.length === 0 ? (
-            <div className="bg-white rounded-2xl p-12 text-center shadow-sm">
-              <svg
-                className="w-16 h-16 text-blue-200 mx-auto mb-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                />
-              </svg>
-              <h3 className="text-xl font-bold text-blue-950 mb-2">No Vaults Yet</h3>
-              <p className="text-blue-800/60 mb-6">
-                You dont have any evidence vaults yet. When fines are issued, they will appear here.
-              </p>
-              <button
-                onClick={() => router.push('/login')}
-                className="inline-flex items-center space-x-2 px-6 py-3 bg-blue-950 text-white font-semibold rounded-xl hover:bg-blue-900 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M15 19l-7-7 7-7"
-                  />
-                </svg>
-                <span>Go Back</span>
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {vaults.map((vault) => (
-                <Link
-                  key={vault._id}
-                  href={`/citizen/vault/${vault.vault_id}`}
-                  className="block bg-white rounded-2xl p-6 shadow-sm hover:shadow-lg transition-shadow border-2 border-transparent hover:border-blue-200"
-                >
-                  <div className="flex items-start justify-between mb-4">
-                    <div>
-                      <h3 className="font-bold text-blue-950 mb-1">
-                        {vault.fine_id.driver_name}
-                      </h3>
-                      <p className="text-sm text-blue-800/60">{vault.fine_id.vehicle_number}</p>
-                    </div>
-                    <span className={`px-2 py-1 rounded text-xs font-medium ${getStatusColor(vault.status)}`}>
-                      {vault.status.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-
-                  <div className="bg-blue-50 rounded-xl p-4 mb-4">
-                    <div className="grid grid-cols-2 gap-4 text-sm">
+          {/* ═══ OVERVIEW ═══════════════════════════════════════════════ */}
+          {tab === 'overview' && (
+            <div className="space-y-6">
+              {/* KPI cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  { label: 'Total Cases',  value: vaults.length,        sub: 'All time',        icon: P.doc },
+                  { label: 'Unpaid Fines', value: unpaidVaults.length,  sub: 'Requires action', icon: P.warn },
+                  { label: 'With Lawyer',  value: vaults.filter(hasLawyer).length, sub: 'Represented', icon: P.users },
+                  { label: 'Total Fines',  value: `LKR ${vaults.reduce((s, v) => s + (v.fine_id?.fine_amount || 0), 0).toLocaleString()}`, sub: 'Cumulative', icon: P.card },
+                ].map((s, i) => (
+                  <div key={i} className="bg-white rounded-xl border border-gray-200 shadow-sm border-l-4 border-l-blue-600 p-5">
+                    <div className="flex items-start justify-between">
                       <div>
-                        <span className="text-blue-800/60">Violation</span>
-                        <p className="font-semibold text-blue-950">{vault.fine_id.violation_name}</p>
+                        <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider">{s.label}</p>
+                        <p className="text-2xl font-black mt-1 text-gray-900">{vaultsLoading ? '—' : s.value}</p>
+                        <p className="text-gray-400 text-xs mt-1">{s.sub}</p>
                       </div>
-                      <div>
-                        <span className="text-blue-800/60">Fine Amount</span>
-                        <p className="font-bold text-red-600">
-                          LKR {vault.fine_id.fine_amount.toLocaleString()}
-                        </p>
-                      </div>
-                      <div>
-                        <span className="text-blue-800/60">Date Issued</span>
-                        <p className="font-semibold text-blue-950">
-                          {formatDate(vault.fine_id.recorded_at)}
-                        </p>
-                      </div>
-                      <div>
-                        <span className="text-blue-800/60">Your Decision</span>
-                        <p
-                          className={`font-semibold px-2 py-1 rounded text-xs inline-block mt-1 ${getDecisionColor(
-                            vault.citizen_decision
-                          )}`}
-                        >
-                          {vault.citizen_decision}
-                        </p>
+                      <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <Icon d={s.icon} className="w-5 h-5 text-blue-600" />
                       </div>
                     </div>
                   </div>
+                ))}
+              </div>
 
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2 text-blue-600 font-semibold">
-                      <span>{vault.citizen_decision === 'pending' ? 'Review & Decide' : 'View Details'}</span>
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {/* Book Lawyer â€” only when no lawyer assigned yet */}
-                      {(!vault.allowed_users || vault.allowed_users.length <= 2) && !['closed', 'archived'].includes(vault.status) && (
-                        <button
-                          onClick={(e) => openBookingModal(e, vault)}
-                          className="flex items-center space-x-1 px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg transition-all shadow-sm"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                          </svg>
-                          <span>Book Lawyer</span>
-                        </button>
-                      )}
-                      {/* Chat â€” always visible, label changes based on lawyer assignment */}
-                      <button
-                        onClick={(e) => { e.preventDefault(); router.push(`/citizen/chat/${vault.vault_id}`); }}
-                        className={`flex items-center space-x-1 px-3 py-1.5 text-white text-xs font-bold rounded-lg transition-all shadow-sm ${vault.allowed_users && vault.allowed_users.length > 2 ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-400 hover:bg-gray-500'}`}
-                      >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                        </svg>
-                        <span>{vault.allowed_users && vault.allowed_users.length > 2 ? 'Chat with Lawyer' : 'Chat'}</span>
+              {/* Case search + cards */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-visible">
+                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                  <h2 className="font-bold text-gray-900">My Cases</h2>
+                  <button onClick={() => setTab('fines')} className="text-xs font-semibold text-blue-700 hover:text-blue-800">View all →</button>
+                </div>
+
+                {/* Search */}
+                <div className="px-5 py-3 border-b border-gray-50 relative">
+                  <div className="relative">
+                    <Icon d={P.search} className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Search by vault ID or violation..."
+                      value={vaultSearch}
+                      onChange={e => setVaultSearch(e.target.value)}
+                      onFocus={() => setSearchFocused(true)}
+                      onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
+                      className="w-full pl-9 pr-8 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-500/20 bg-gray-50"
+                    />
+                    {vaultSearch && (
+                      <button onClick={() => setVaultSearch('')}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                        <Icon d={P.x} className="w-4 h-4" />
                       </button>
-                      {/* AI Lawyer recommendation */}
-                      {!['closed', 'archived'].includes(vault.status) && (
-                        <button
-                          onClick={(e) => openAiModal(e, vault)}
-                          className="flex items-center space-x-1 px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs font-bold rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all shadow-sm"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                          </svg>
-                          <span>AI Match</span>
+                    )}
+                  </div>
+                  {searchFocused && vaultSearch && filteredVaults.length > 0 && (
+                    <div className="absolute left-5 right-5 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-20 max-h-48 overflow-y-auto">
+                      {filteredVaults.slice(0, 6).map((v: any) => (
+                        <button key={v._id} onMouseDown={() => setVaultSearch(v.vault_id)}
+                          className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-blue-50 text-left border-b border-gray-50 last:border-0">
+                          <span className="font-mono text-sm font-bold text-gray-900">{v.vault_id}</span>
+                          <span className="text-xs text-gray-500 truncate ml-2">{v.fine_id?.violation_name || '—'}</span>
                         </button>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-      </main>
-
-            {/* ═══════════ LAWYER MATCHING MODAL ═══════════ */}
-      {aiVault && (
-        <div
-          className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
-          onClick={closeAiModal}
-        >
-          <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="sticky top-0 bg-blue-950 px-6 py-4 rounded-t-2xl flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="w-9 h-9 bg-white/10 rounded-xl flex items-center justify-center">
-                  <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                </div>
-                <div>
-                  <h2 className="text-white font-bold text-base">Lawyer Matching</h2>
-                  <p className="text-blue-200/70 text-xs">Matched by budget, severity &amp; rating</p>
-                </div>
-              </div>
-              <button onClick={closeAiModal} className="text-white/60 hover:text-white text-2xl font-light leading-none">&times;</button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              {/* Case summary */}
-              <div className="bg-blue-50 rounded-xl p-4">
-                <p className="text-xs font-semibold text-blue-800/60 uppercase tracking-wider mb-3">Case Details</p>
-                <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-sm">
-                  <div>
-                    <p className="text-blue-800/50 text-xs mb-0.5">Violation</p>
-                    <p className="font-semibold text-blue-950">{aiVault.fine_id.violation_name}</p>
-                  </div>
-                  <div>
-                    <p className="text-blue-800/50 text-xs mb-0.5">Fine Amount</p>
-                    <p className="font-bold text-red-600">LKR {aiVault.fine_id.fine_amount.toLocaleString()}</p>
-                  </div>
-                  <div>
-                    <p className="text-blue-800/50 text-xs mb-0.5">Status</p>
-                    <p className="font-semibold text-blue-950 capitalize">{aiVault.status.replace(/_/g, ' ')}</p>
-                  </div>
-                  <div>
-                    <p className="text-blue-800/50 text-xs mb-0.5">Case Severity</p>
-                    <span className={
-                      `inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${
-                        aiVault.fine_id.fine_amount >= 15000
-                          ? 'bg-red-100 text-red-700'
-                          : aiVault.fine_id.fine_amount >= 5000
-                          ? 'bg-yellow-100 text-yellow-700'
-                          : 'bg-green-100 text-green-700'
-                      }`
-                    }>
-                      {aiVault.fine_id.fine_amount >= 15000 ? 'High' : aiVault.fine_id.fine_amount >= 5000 ? 'Medium' : 'Low'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Budget input */}
-              {aiResults.length === 0 && !aiLoading && (
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-blue-950 mb-2">
-                      Your Hourly Budget
-                      <span className="text-red-500 ml-1">*</span>
-                    </label>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-800/50 font-semibold text-sm">LKR</span>
-                      <input
-                        type="number"
-                        value={aiBudget}
-                        onChange={(e) => { setAiBudget(e.target.value); setAiError(''); }}
-                        placeholder="e.g. 5000"
-                        min="1"
-                        className="w-full pl-14 pr-16 py-3 bg-blue-50/60 border-2 border-blue-100 rounded-xl text-blue-950 placeholder-blue-300 focus:border-blue-950 focus:bg-white focus:outline-none font-semibold"
-                      />
-                      <span className="absolute right-4 top-1/2 -translate-y-1/2 text-blue-800/40 text-sm">/hr</span>
-                    </div>
-                    <p className="text-xs text-blue-800/50 mt-1.5">Lawyers within your budget are ranked higher.</p>
-                  </div>
-
-                  {aiError && (
-                    <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
-                      {aiError}
+                      ))}
                     </div>
                   )}
-
-                  <button
-                    onClick={getAiRecommendations}
-                    disabled={!aiBudget}
-                    className="w-full py-3 bg-blue-950 hover:bg-blue-900 text-white font-semibold rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                    </svg>
-                    <span>Find Best Match</span>
-                  </button>
                 </div>
-              )}
 
-              {/* Loading */}
-              {aiLoading && (
-                <div className="flex flex-col items-center py-10 space-y-4">
-                  <div className="w-12 h-12 border-4 border-blue-100 border-t-blue-950 rounded-full animate-spin" />
-                  <p className="text-blue-950 font-semibold">Finding the best lawyers for your case...</p>
-                  <p className="text-blue-800/50 text-sm">Scored by budget, severity, rating &amp; preference</p>
-                </div>
-              )}
-
-              {/* Results */}
-              {aiResults.length > 0 && !aiLoading && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-blue-950">Top Matches</h3>
-                    <button
-                      onClick={() => { setAiResults([]); setAiBudget(''); setAiError(''); }}
-                      className="text-xs text-blue-700 hover:underline font-semibold"
-                    >
-                      &larr; Search Again
+                {/* Vault cards */}
+                {vaultsLoading ? <Spinner />
+                : filteredVaults.length === 0 ? (
+                  <p className="text-center py-10 text-gray-400 text-sm">
+                    {vaultSearch ? 'No cases match your search.' : 'No cases found.'}
+                  </p>
+                ) : (
+                  <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {filteredVaults.slice(0, 6).map((v: any) => (
+                      <div key={v._id}
+                        className="border border-gray-100 rounded-xl p-4 hover:border-blue-200 hover:shadow-sm transition-all bg-gray-50/50">
+                        <div className="flex items-start justify-between mb-2">
+                          <span className="font-mono text-sm font-black text-gray-900">{v.vault_id}</span>
+                          <VaultBadge status={v.status} />
+                        </div>
+                        <p className="text-sm font-semibold text-gray-800 mb-1">{v.fine_id?.violation_name || '—'}</p>
+                        <div className="flex items-center justify-between mt-2">
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${fineStatusColor(v.fine_id?.status)}`}>
+                            {v.fine_id?.status || '—'}
+                          </span>
+                          <span className="text-sm font-black text-red-600">LKR {(v.fine_id?.fine_amount || 0).toLocaleString()}</span>
+                        </div>
+                        <div className="mt-3 flex gap-1.5 flex-wrap">
+                          {hasLawyer(v) ? (
+                            <Link href={`/citizen/chat/${v.vault_id}`}
+                              className="text-xs px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold transition-colors">
+                              Chat
+                            </Link>
+                          ) : (
+                            <button onClick={() => setTab('fines')}
+                              className="text-xs px-2.5 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg font-bold transition-colors">
+                              Book Lawyer
+                            </button>
+                          )}
+                          <Link href={`/citizen/evidence/${v.vault_id}`}
+                            className="text-xs px-2.5 py-1 bg-gray-200 hover:bg-gray-300 text-gray-600 rounded-lg font-bold transition-colors">
+                            Evidence
+                          </Link>
+                          <Link href={`/citizen/vault/${v.vault_id}`}
+                            className="text-xs px-2.5 py-1 bg-gray-200 hover:bg-gray-300 text-gray-600 rounded-lg font-bold transition-colors">
+                            Details
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {filteredVaults.length > 6 && (
+                  <div className="px-5 py-3 border-t border-gray-50 text-center">
+                    <button onClick={() => setTab('fines')} className="text-sm font-semibold text-blue-700 hover:underline">
+                      View all {filteredVaults.length} cases →
                     </button>
                   </div>
+                )}
+              </div>
+            </div>
+          )}
 
+          {/* ═══ MY FINES ═══════════════════════════════════════════════ */}
+          {tab === 'fines' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                  <h2 className="font-bold text-gray-900">My Fines & Cases ({vaults.length})</h2>
+                  <button onClick={fetchVaults}
+                    className="flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-800">
+                    <Icon d={P.refresh} className="w-3.5 h-3.5" />
+                    Refresh
+                  </button>
+                </div>
+                {vaultsLoading ? <Spinner />
+                : vaults.length === 0 ? (
+                  <p className="text-center py-12 text-gray-400 text-sm">No fines on record.</p>
+                ) : (
+                  <div className="p-4 space-y-4">
+                    {vaults.map((v: any, idx: number) => {
+                      const fineStatus  = v.fine_id?.status || '';
+                      const isPaid      = fineStatus === 'paid';
+                      const isIssued    = fineStatus === 'issued' || fineStatus === 'pending';
+                      const isAppealed  = fineStatus === 'appealed';
+                      const accentColor = isPaid ? 'border-l-green-400' : isAppealed ? 'border-l-blue-400' : 'border-l-red-400';
+                      const headerBg    = isPaid ? 'bg-green-50' : isAppealed ? 'bg-blue-50' : 'bg-red-50';
+                      return (
+                      <div key={v._id}
+                        className={`relative bg-white rounded-2xl shadow-sm border border-gray-200 border-l-4 ${accentColor} overflow-hidden transition-shadow hover:shadow-md`}>
+
+                        {/* ── Card header ────────────────────────────────── */}
+                        <div className={`${headerBg} px-5 py-3 flex items-center justify-between gap-3 flex-wrap`}>
+                          <div className="flex items-center gap-3 min-w-0">
+                            {/* Fine number badge */}
+                            <span className="shrink-0 w-7 h-7 rounded-full bg-white border border-gray-200 text-gray-600 text-xs font-black flex items-center justify-center shadow-sm">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-mono text-sm font-black text-gray-900 truncate">{v.vault_id}</p>
+                              <p className="text-xs text-gray-500 truncate">
+                                {v.fine_id?.recorded_at
+                                  ? new Date(v.fine_id.recorded_at).toLocaleDateString('en-LK', { year: 'numeric', month: 'short', day: 'numeric' })
+                                  : 'Date unknown'}
+                                {v.fine_id?.vehicle_number && ` · ${v.fine_id.vehicle_number}`}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <VaultBadge status={v.status} />
+                            <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${fineStatusColor(fineStatus)}`}>
+                              {fineStatus || '—'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* ── Card body ──────────────────────────────────── */}
+                        <div className="px-5 py-4">
+                          {/* Violation name + amount */}
+                          <div className="flex items-start justify-between gap-4 mb-3">
+                            <div className="min-w-0">
+                              <p className="text-base font-bold text-gray-900 leading-snug">
+                                {v.fine_id?.violation_name || 'Traffic Violation'}
+                              </p>
+                              {v.fine_id?.location_address && (
+                                <p className="text-xs text-gray-400 mt-0.5 truncate">
+                                  {v.fine_id.location_address}
+                                </p>
+                              )}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className={`text-xl font-black ${isPaid ? 'text-green-600' : 'text-red-600'}`}>
+                                LKR {(v.fine_id?.fine_amount || 0).toLocaleString()}
+                              </p>
+                              {isPaid && v.fine_id?.paid_at && (
+                                <p className="text-xs text-green-600 mt-0.5">
+                                  Paid {new Date(v.fine_id.paid_at).toLocaleDateString('en-LK', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Divider */}
+                          <div className="border-t border-gray-100 mb-3" />
+
+                          {/* Action buttons */}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {hasLawyer(v) ? (
+                              <Link href={`/citizen/chat/${v.vault_id}`}
+                                className="text-xs px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold transition-colors">
+                                Chat
+                              </Link>
+                            ) : (
+                              <button onClick={() => togglePanel(v.vault_id, 'book')}
+                                className={`text-xs px-3 py-1.5 rounded-lg font-bold transition-colors
+                                  ${activePanel?.vaultId === v.vault_id && activePanel.type === 'book'
+                                    ? 'bg-blue-700 text-white'
+                                    : 'bg-blue-100 text-blue-700 hover:bg-blue-200'}`}>
+                                Book Lawyer
+                              </button>
+                            )}
+                            <button onClick={() => togglePanel(v.vault_id, 'ai')}
+                              className={`text-xs px-3 py-1.5 rounded-lg font-bold transition-colors
+                                ${activePanel?.vaultId === v.vault_id && activePanel.type === 'ai'
+                                  ? 'bg-blue-950 text-white'
+                                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100'}`}>
+                              AI Match
+                            </button>
+                            <Link href={`/citizen/evidence/${v.vault_id}`}
+                              className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg font-bold transition-colors">
+                              Evidence
+                            </Link>
+                            <Link href={`/citizen/vault/${v.vault_id}`}
+                              className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg font-bold transition-colors">
+                              Details
+                            </Link>
+                          </div>
+                        </div>
+
+                        {/* Book Lawyer inline */}
+                        {activePanel?.vaultId === v.vault_id && activePanel.type === 'book' && (
+                          <div className="px-5 pb-4">
+                          <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
+                            <p className="text-xs font-bold text-gray-900 mb-2">Book a Lawyer — {v.vault_id}</p>
+                            {panelBookingMsg.text && (
+                              <div className={`mb-2 px-3 py-2 rounded-lg text-xs font-semibold
+                                ${panelBookingMsg.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+                                {panelBookingMsg.text}
+                              </div>
+                            )}
+                            <select value={panelLawyerId} onChange={e => setPanelLawyerId(e.target.value)}
+                              className="w-full px-3 py-2 border border-blue-200 rounded-lg text-xs focus:outline-none focus:border-blue-600 bg-white mb-2">
+                              <option value="">Choose a lawyer...</option>
+                              {lawyersLoading ? <option disabled>Loading lawyers...</option>
+                              : lawyers.map((l: any) => (
+                                <option key={l._id} value={l._id}>
+                                  {l.name} — {l.specialization || 'General'}
+                                  {l.hourly_rate ? ` — LKR ${l.hourly_rate}/hr` : ''}
+                                </option>
+                              ))}
+                            </select>
+                            <div className="flex gap-2">
+                              <button onClick={() => bookLawyerInline(v)} disabled={panelBookingLoading || !panelLawyerId}
+                                className="px-4 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg disabled:opacity-60 transition-colors">
+                                {panelBookingLoading ? 'Booking...' : 'Confirm & Book'}
+                              </button>
+                              <button onClick={() => setActivePanel(null)}
+                                className="px-3 py-1.5 bg-white text-gray-600 text-xs font-semibold rounded-lg border border-gray-200 hover:bg-gray-50">
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                          </div>
+                        )}
+
+                        {/* AI Match inline */}
+                        {activePanel?.vaultId === v.vault_id && activePanel.type === 'ai' && (
+                          <div className="px-5 pb-5">
+                            <div className="rounded-2xl overflow-hidden border border-blue-100 shadow-sm">
+                              {/* Panel header */}
+                              <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-3 flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <Icon d={P.ai} className="w-4 h-4 text-white" />
+                                  <span className="text-xs font-extrabold text-white tracking-wide">AI LAWYER MATCH</span>
+                                </div>
+                                <button onClick={() => setActivePanel(null)} className="text-white/70 hover:text-white text-sm font-bold">✕</button>
+                              </div>
+
+                              <div className="bg-blue-50 px-4 pt-3 pb-4">
+                                {panelAiError && (
+                                  <p className="mb-2 text-xs text-red-600 bg-red-50 border border-red-200 px-2 py-1.5 rounded-lg">{panelAiError}</p>
+                                )}
+                                <div className="flex gap-2 mb-3">
+                                  <input type="number" placeholder="Max budget (LKR/hr)" value={panelBudget}
+                                    onChange={e => setPanelBudget(e.target.value)}
+                                    className="flex-1 px-3 py-2 border border-blue-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white" />
+                                  <button onClick={() => getAiInline(v)} disabled={panelAiLoading}
+                                    className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl disabled:opacity-60 transition-colors flex items-center gap-1.5">
+                                    {panelAiLoading
+                                      ? <><div className="w-3 h-3 border border-white/40 border-t-white rounded-full animate-spin" /> Finding…</>
+                                      : 'Find'}
+                                  </button>
+                                </div>
+
+                                {panelAiResults.length > 0 && (
+                                  <div className="space-y-2">
+                                    {panelAiResults.map((r: any, i: number) => {
+                                      const medals   = ['🥇', '🥈', '🥉'];
+                                      const score    = Math.round(r.match_score);
+                                      const barColor = score >= 75 ? 'bg-green-500' : score >= 50 ? 'bg-yellow-400' : 'bg-red-400';
+                                      const initials = r.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase();
+                                      return (
+                                        <div key={i} className="bg-white rounded-xl p-3 shadow-sm border border-blue-50">
+                                          <div className="flex items-center gap-2">
+                                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-xs shrink-0">
+                                              {initials}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                              <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span>{medals[i] ?? `#${r.rank}`}</span>
+                                                <span className="font-extrabold text-xs text-gray-900">{r.name}</span>
+                                                <span className={`text-xs px-1.5 py-0.5 rounded-full font-bold ${r.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+                                                  {r.within_budget ? '✓' : '↑'}
+                                                </span>
+                                              </div>
+                                              <p className="text-xs text-gray-400 truncate">{r.specialization || 'General'}{r.hourlyRate ? ` · LKR ${r.hourlyRate.toLocaleString()}/hr` : ''}</p>
+                                            </div>
+                                            <span className={`text-xs font-extrabold shrink-0 ${score >= 75 ? 'text-green-600' : score >= 50 ? 'text-yellow-600' : 'text-red-500'}`}>
+                                              {score}%
+                                            </span>
+                                          </div>
+                                          {/* score bar */}
+                                          <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                            <div className={`h-full rounded-full ${barColor}`} style={{ width: `${score}%` }} />
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ═══ COURT HEARING ══════════════════════════════════════════ */}
+          {tab === 'court' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 className="font-bold text-gray-900 mb-4">Book a Court Hearing</h2>
+                {bookingMsg.text && <div className="mb-4"><Alert type={bookingMsg.type} text={bookingMsg.text} /></div>}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Select Case</label>
+                    <select value={bookingVaultId} onChange={e => setBookingVaultId(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 bg-white">
+                      <option value="">Choose a case...</option>
+                      {vaults.map((v: any) => (
+                        <option key={v.vault_id} value={v.vault_id}>{v.vault_id} - {v.fine_id?.violation_name || 'Fine'}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Available Time Slot</label>
+                    <select value={bookingSlotId} onChange={e => setBookingSlotId(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 bg-white">
+                      <option value="">Choose a slot...</option>
+                      {courtSlots.map((s: any) => (
+                        <option key={s._id} value={s._id}>
+                          {new Date(s.date).toLocaleDateString('en-LK', { weekday: 'short', month: 'short', day: 'numeric' })} {s.slot_start}-{s.slot_end} · {s.court_name} ({s.court_room})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <button onClick={bookCourt} disabled={bookingLoading}
+                  className="mt-4 px-6 py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg disabled:opacity-60 text-sm transition-colors">
+                  {bookingLoading ? 'Booking...' : 'Book Hearing'}
+                </button>
+              </div>
+
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                  <h2 className="font-bold text-gray-900">Available Slots ({courtSlots.length})</h2>
+                  <button onClick={fetchCourtSlots}
+                    className="flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-800">
+                    <Icon d={P.refresh} className="w-3.5 h-3.5" />
+                    Refresh
+                  </button>
+                </div>
+                {courtLoading ? <Spinner />
+                : courtSlots.length === 0 ? (
+                  <div className="text-center py-12">
+                    <Icon d={P.cal} className="w-12 h-12 text-gray-200 mx-auto mb-3" />
+                    <p className="text-gray-500 font-semibold">No available court slots at this time</p>
+                    <p className="text-gray-400 text-sm mt-1">Court staff will publish new slots. Check back soon.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-50">
+                    {courtSlots.map((s: any) => (
+                      <div key={s._id} className="px-5 py-3.5 flex items-center justify-between hover:bg-blue-50/50 transition-colors">
+                        <div>
+                          <p className="font-semibold text-sm text-gray-900">{s.court_name} - {s.court_room}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            {new Date(s.date).toLocaleDateString('en-LK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                          </p>
+                        </div>
+                        <span className="text-sm font-bold text-blue-700 bg-blue-50 px-3 py-1 rounded-lg">
+                          {s.slot_start} - {s.slot_end}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {mySchedules.length > 0 && (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                  <div className="px-5 py-4 border-b border-gray-100">
+                    <h2 className="font-bold text-gray-900">My Scheduled Hearings</h2>
+                  </div>
+                  <div className="divide-y divide-gray-50">
+                    {mySchedules.map((s: any) => (
+                      <div key={s._id} className="px-5 py-3.5 flex items-center justify-between hover:bg-blue-50/50">
+                        <div>
+                          <p className="font-semibold text-sm text-gray-900">{s.court_name || 'Court Hearing'}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            {s.scheduled_date
+                              ? new Date(s.scheduled_date).toLocaleDateString('en-LK', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+                              : '—'}
+                          </p>
+                        </div>
+                        <span className={`text-xs px-2.5 py-1 rounded-full font-bold capitalize
+                          ${s.status === 'confirmed' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+                          {s.status || 'scheduled'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/*MY LAWYER */}
+          {tab === 'lawyer' && (
+            <div className="space-y-4">
+              {vaults.filter(hasLawyer).length > 0 && (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                  <div className="px-5 py-4 border-b border-gray-100">
+                    <h2 className="font-bold text-gray-900">Active Lawyer Chats</h2>
+                  </div>
+                  <div className="divide-y divide-gray-50">
+                    {vaults.filter(hasLawyer).map((v: any) => (
+                      <div key={v._id} className="px-5 py-3.5 flex items-center justify-between hover:bg-blue-50/50 transition-colors">
+                        <div>
+                          <p className="font-mono text-sm font-bold text-gray-900">{v.vault_id}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{v.fine_id?.violation_name || '—'}</p>
+                        </div>
+                        <Link href={`/citizen/chat/${v.vault_id}`}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg transition-colors">
+                          <Icon d={P.chat} className="w-3.5 h-3.5" />
+                          Open Chat
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* AI Recommendation */}
+              <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl shadow-lg p-6">
+                {/* Header */}
+                <div className="flex items-center gap-3 mb-1">
+                  <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                    <Icon d={P.ai} className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <h2 className="font-extrabold text-white text-lg leading-tight">AI Lawyer Match</h2>
+                    <p className="text-blue-200 text-xs">Smart recommendations powered by AI</p>
+                  </div>
+                </div>
+
+                <div className="mt-4 bg-white/10 rounded-xl p-4 space-y-3">
                   {aiError && (
-                    <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
-                      {aiError}
-                    </div>
+                    <p className="text-xs text-red-200 bg-red-500/20 border border-red-400/30 px-3 py-2 rounded-lg">{aiError}</p>
                   )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-blue-100 mb-1.5 uppercase tracking-wider">Select Case</label>
+                      <select value={aiVaultId} onChange={e => setAiVaultId(e.target.value)}
+                        className="w-full px-3 py-2.5 bg-white/90 border border-white/20 rounded-xl text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-white/50">
+                        <option value="">Choose a case…</option>
+                        {vaults.map((v: any) => <option key={v.vault_id} value={v.vault_id}>{v.vault_id} — {v.fine_id?.violation_name || 'Fine'}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-blue-100 mb-1.5 uppercase tracking-wider">Max Budget (LKR/hr)</label>
+                      <input type="number" placeholder="e.g. 5000" value={aiBudget} onChange={e => setAiBudget(e.target.value)}
+                        className="w-full px-3 py-2.5 bg-white/90 border border-white/20 rounded-xl text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-white/50" />
+                    </div>
+                  </div>
+                  <button onClick={getAiRecommendations} disabled={aiLoading}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 bg-white text-blue-700 font-bold rounded-xl text-sm hover:bg-blue-50 disabled:opacity-60 transition-all shadow-sm">
+                    {aiLoading
+                      ? <><div className="w-4 h-4 border-2 border-blue-300 border-t-blue-700 rounded-full animate-spin" /> Analysing…</>
+                      : <><Icon d={P.ai} className="w-4 h-4" /> Find Best Lawyers</>}
+                  </button>
+                </div>
 
-                  {aiResults.map((rec) => (
-                    <div
-                      key={rec.rank}
-                      className="border-2 border-blue-100 rounded-2xl p-4 hover:border-blue-300 transition-colors"
-                    >
-                      <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center space-x-3">
-                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm ${
-                            rec.rank === 1 ? 'bg-yellow-400 text-yellow-900' :
-                            rec.rank === 2 ? 'bg-blue-100 text-blue-800' :
-                            'bg-blue-50 text-blue-600'
-                          }`}>
-                            #{rec.rank}
+                {/* Results */}
+                {aiResults.length > 0 && (
+                  <div className="mt-4 space-y-3">
+                    {aiResults.map((r: any, i: number) => {
+                      const medals = ['🥇', '🥈', '🥉'];
+                      const score  = Math.round(r.match_score);
+                      const barColor = score >= 75 ? 'bg-green-400' : score >= 50 ? 'bg-yellow-400' : 'bg-red-400';
+                      const initials = r.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase();
+                      const stars = Math.round(r.rating ?? 0);
+                      return (
+                        <div key={i} className="bg-white rounded-2xl p-4 shadow-sm">
+                          <div className="flex items-start gap-3">
+                            {/* Avatar */}
+                            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-sm shrink-0">
+                              {initials}
+                            </div>
+                            {/* Info */}
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-base">{medals[i] ?? `#${r.rank}`}</span>
+                                <span className="font-extrabold text-gray-900 text-sm">{r.name}</span>
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${r.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+                                  {r.within_budget ? '✓ In budget' : '↑ Over budget'}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 mt-0.5">
+                                {[1,2,3,4,5].map(s => (
+                                  <span key={s} className={`text-xs ${s <= stars ? 'text-amber-400' : 'text-gray-200'}`}>★</span>
+                                ))}
+                                <span className="text-xs text-gray-400 ml-1">{(r.rating ?? 0).toFixed(1)}</span>
+                                {r.hourlyRate && <span className="text-xs text-gray-400 ml-2">· LKR {r.hourlyRate.toLocaleString()}/hr</span>}
+                              </div>
+                              <p className="text-xs text-gray-500 mt-1 leading-relaxed">{r.explanation}</p>
+                            </div>
                           </div>
-                          <div>
-                            <p className="font-bold text-blue-950">{rec.name}</p>
-                            <p className="text-xs text-blue-800/50">{rec.specialization}</p>
+                          {/* Match score bar */}
+                          <div className="mt-3">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xs font-semibold text-gray-500">AI Match Score</span>
+                              <span className={`text-xs font-extrabold ${score >= 75 ? 'text-green-600' : score >= 50 ? 'text-yellow-600' : 'text-red-500'}`}>{score}%</span>
+                            </div>
+                            <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                              <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${score}%` }} />
+                            </div>
                           </div>
                         </div>
-                        <div className="flex flex-col items-end space-y-1">
-                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                            rec.within_budget ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                          }`}>
-                            {rec.within_budget ? '✓ Within Budget' : '↑ Over Budget'}
-                          </span>
-                          <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">
-                            Score: {rec.match_score}/10
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Book a lawyer */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 className="font-bold text-gray-900 mb-4">Book a Lawyer</h2>
+                {lawyerMsg.text && <div className="mb-4"><Alert type={lawyerMsg.type} text={lawyerMsg.text} /></div>}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Select Case</label>
+                    <select value={lawyerVaultId} onChange={e => setLawyerVaultId(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 bg-white">
+                      <option value="">Choose a case...</option>
+                      {vaults.filter(v => !hasLawyer(v)).map((v: any) => (
+                        <option key={v.vault_id} value={v.vault_id}>{v.vault_id} — {v.fine_id?.violation_name || 'Fine'}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Select Lawyer</label>
+                    <select value={selectedLawyerId} onChange={e => setSelectedLawyerId(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 bg-white">
+                      <option value="">Choose a lawyer...</option>
+                      {lawyersLoading ? <option disabled>Loading...</option>
+                      : lawyers.map((l: any) => <option key={l._id} value={l._id}>{l.name} — {l.specialization || 'General'}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <button onClick={bookLawyer} disabled={lawyerBookingLoading}
+                  className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg disabled:opacity-60 text-sm transition-colors">
+                  {lawyerBookingLoading ? 'Booking...' : 'Book Lawyer'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/*  DOCUMENTS  */}
+          {tab === 'documents' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100">
+                  <h2 className="font-bold text-gray-900">Case Documents</h2>
+                  <p className="text-xs text-gray-500 mt-0.5">Select a case to view or upload documents</p>
+                </div>
+                {vaultsLoading ? <Spinner />
+                : vaults.length === 0 ? (
+                  <p className="text-center py-12 text-gray-400 text-sm">No cases found.</p>
+                ) : (
+                  <div className="divide-y divide-gray-50">
+                    {vaults.map((v: any) => (
+                      <div key={v._id} className="px-5 py-4 flex items-center justify-between hover:bg-blue-50/50 transition-colors">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                            <Icon d={P.folder} className="w-5 h-5 text-blue-600" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-mono text-sm font-bold text-gray-900">{v.vault_id}</p>
+                            <p className="text-sm text-gray-600 truncate">{v.fine_id?.violation_name || '—'}</p>
+                          </div>
+                        </div>
+                        <div className="flex gap-2 flex-shrink-0 ml-3">
+                          <Link href={`/citizen/evidence/${v.vault_id}`}
+                            className="text-xs px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold transition-colors">
+                            Evidence
+                          </Link>
+                          <Link href={`/citizen/vault/${v.vault_id}`}
+                            className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-bold transition-colors">
+                            Accept/Dispute
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/*  PAYMENTS  */}
+          {tab === 'payments' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 className="font-bold text-gray-900 mb-4">Pay a Fine</h2>
+                {payMsg.text && <div className="mb-4"><Alert type={payMsg.type} text={payMsg.text} /></div>}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Select Case</label>
+                    <select value={payVaultId} onChange={e => setPayVaultId(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 bg-white">
+                      <option value="">Choose a case...</option>
+                      {unpaidVaults.map((v: any) => (
+                        <option key={v.vault_id} value={v.vault_id}>
+                          {v.vault_id} — LKR {(v.fine_id?.fine_amount || 0).toLocaleString()} ({v.fine_id?.violation_name || 'Fine'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Payment Method</label>
+                    <select value={payMethod} onChange={e => setPayMethod(e.target.value as typeof PAYMENT_METHODS[number])}
+                      className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 bg-white">
+                      {PAYMENT_METHODS.map(m => <option key={m} value={m} className="capitalize">{m.replace('_', ' ')}</option>)}
+                    </select>
+                  </div>
+                </div>
+                {payVaultId && (
+                  <div className="mt-3 px-4 py-3 bg-gray-50 rounded-lg border border-gray-100">
+                    <p className="text-sm text-gray-600">
+                      Amount to Pay: <span className="font-black text-red-600">
+                        LKR {(vaults.find(v => v.vault_id === payVaultId)?.fine_id?.fine_amount || 0).toLocaleString()}
+                      </span>
+                    </p>
+                  </div>
+                )}
+                <button onClick={payFine} disabled={payLoading || !payVaultId}
+                  className="mt-4 flex items-center gap-2 px-6 py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg disabled:opacity-60 text-sm transition-colors">
+                  {payLoading ? <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> : <Icon d={P.card} className="w-4 h-4" />}
+                  {payLoading ? 'Processing...' : 'Submit Payment'}
+                </button>
+              </div>
+
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100">
+                  <h2 className="font-bold text-gray-900">Payment History</h2>
+                </div>
+                {vaultsLoading ? <Spinner />
+                : (
+                  <div className="divide-y divide-gray-50">
+                    {vaults.map((v: any) => (
+                      <div key={v._id} className="px-5 py-3.5 flex items-center justify-between hover:bg-blue-50/50 transition-colors">
+                        <div>
+                          <p className="font-mono text-sm font-bold text-gray-900">{v.vault_id}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{v.fine_id?.violation_name || '—'}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm font-bold text-gray-900">LKR {(v.fine_id?.fine_amount || 0).toLocaleString()}</p>
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${fineStatusColor(v.fine_id?.status)}`}>
+                            {v.fine_id?.status || '—'}
                           </span>
                         </div>
                       </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
-                      <div className="bg-blue-50 rounded-xl px-4 py-2.5 mb-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                        <div className="flex items-center space-x-1">
-                          {renderStars(rec.rating ?? 0)}
-                          <span className="text-blue-950 font-semibold ml-1">{(rec.rating ?? 0).toFixed(1)}</span>
-                        </div>
-                        <span className="text-blue-950 font-semibold">LKR {(rec.hourlyRate ?? 0).toLocaleString()}/hr</span>
-                        {rec.phone && <span className="text-blue-800/60">{rec.phone}</span>}
+          {/* ═══ PROFILE ════════════════════════════════════════════════ */}
+          {tab === 'profile' && (
+            <div className="max-w-2xl mx-auto space-y-5">
+
+              {/* ── Account Information (read-only) ─────────────────────── */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <div className="flex items-center gap-4 mb-6 pb-5 border-b border-gray-100">
+                  <div className="w-14 h-14 bg-blue-700 rounded-xl flex items-center justify-center text-white font-black text-2xl shadow">
+                    {user?.name?.charAt(0)?.toUpperCase() || 'C'}
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-black text-gray-900">{user?.name}</h2>
+                    <p className="text-gray-500 text-sm">Citizen Account</p>
+                    {user?.nic && <p className="text-gray-400 text-xs font-mono mt-0.5">NIC: {user.nic}</p>}
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-400 mb-4">Account details are managed by the system and cannot be changed.</p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[
+                    { label: 'Full Name',  value: profileForm.name,  mono: false },
+                    { label: 'NIC Number', value: profileForm.nic,   mono: true  },
+                    { label: 'Email',      value: profileForm.email, mono: false },
+                    { label: 'Phone',      value: profileForm.phone, mono: false },
+                  ].map(f => (
+                    <div key={f.label}>
+                      <label className="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wider">{f.label}</label>
+                      <div className={`flex items-center justify-between px-3 py-2.5 bg-gray-100 rounded-lg text-sm ${f.mono ? 'font-mono text-gray-600' : 'text-gray-700 font-medium'}`}>
+                        <span className="truncate">{f.value || <span className="text-gray-400 italic font-normal">Not set</span>}</span>
+                        <span className="ml-2 flex-shrink-0 text-xs bg-gray-200 text-gray-400 px-1.5 py-0.5 rounded-full">locked</span>
                       </div>
-
-                      <p className="text-sm text-blue-800/70 leading-relaxed mb-3 bg-blue-50/50 rounded-xl p-3 border border-blue-100">
-                        {rec.explanation}
-                      </p>
-
-                      <button
-                        onClick={() => {
-                          if (rec._id && aiVault) {
-                            closeAiModal();
-                            setBookingVault(aiVault);
-                            setSelectedLawyerId(rec._id);
-                            setBookingSuccess('');
-                            setBookingError('');
-                            setLawyerSearch('');
-                            setLawyersLoading(true);
-                            const tok = localStorage.getItem('citizen_token') || localStorage.getItem('token');
-                            fetch('/api/lawyers?limit=50', { headers: { Authorization: 'Bearer ' + tok } })
-                              .then((r) => r.json())
-                              .then((d) => setLawyers(d.data || []))
-                              .finally(() => setLawyersLoading(false));
-                          }
-                        }}
-                        className="w-full py-2.5 bg-blue-950 hover:bg-blue-900 text-white text-sm font-semibold rounded-xl transition-colors"
-                      >
-                        Book This Lawyer
-                      </button>
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="sticky bottom-0 bg-white border-t border-blue-100 px-6 py-4 rounded-b-2xl">
-              <button
-                onClick={closeAiModal}
-                className="w-full py-2.5 border-2 border-blue-100 text-blue-800 font-semibold rounded-xl hover:bg-blue-50 transition-colors text-sm"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* â•â•â•â•â•â•â•â•â•â•â•â• BOOK LAWYER MODAL â•â•â•â•â•â•â•â•â•â•â•â• */}
-      {bookingVault && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={closeBookingModal}>
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-
-            {/* Header */}
-            <div className="bg-gradient-to-r from-blue-700 to-blue-900 px-6 py-4 rounded-t-3xl flex items-center justify-between flex-shrink-0">
-              <div>
-                <h2 className="text-white font-black text-lg">Book a Lawyer</h2>
-                <p className="text-blue-200 text-xs font-mono mt-0.5">{bookingVault.vault_id} Â· {bookingVault.fine_id.violation_name}</p>
               </div>
-              <button onClick={closeBookingModal} className="text-white/70 hover:text-white text-2xl font-light">Ã—</button>
-            </div>
 
-            {/* Search */}
-            <div className="px-6 pt-4 flex-shrink-0">
-              <input
-                type="text"
-                value={lawyerSearch}
-                onChange={(e) => setLawyerSearch(e.target.value)}
-                placeholder="Search by name or specialization..."
-                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-blue-500 focus:outline-none"
-              />
-            </div>
-
-            {/* Lawyer List */}
-            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
-              {lawyersLoading ? (
-                <div className="flex justify-center py-10">
-                  <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-700 rounded-full animate-spin" />
+              {/* ── Change Password (OTP flow) ────────────────────────────── */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <div className="flex items-center justify-between mb-1">
+                  <h3 className="font-bold text-gray-900">Change Password</h3>
+                  {pwStep !== 'idle' && pwStep !== 'done' && (
+                    <button onClick={resetPwFlow} className="text-xs text-gray-400 hover:text-gray-600">Cancel</button>
+                  )}
                 </div>
-              ) : lawyers.length === 0 ? (
-                <p className="text-center text-gray-500 py-10">No lawyers available</p>
-              ) : (
-                lawyers
-                  .filter((l) =>
-                    !lawyerSearch ||
-                    l.name.toLowerCase().includes(lawyerSearch.toLowerCase()) ||
-                    l.specialization.toLowerCase().includes(lawyerSearch.toLowerCase())
-                  )
-                  .map((lawyer) => (
-                    <button
-                      key={lawyer._id}
-                      onClick={() => setSelectedLawyerId(lawyer._id === selectedLawyerId ? '' : lawyer._id)}
-                      className={`w-full text-left p-4 rounded-2xl border-2 transition-all ${
-                        selectedLawyerId === lawyer._id
-                          ? 'border-blue-700 bg-blue-50'
-                          : 'border-gray-100 hover:border-blue-200'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <p className="font-bold text-gray-900">{lawyer.name}</p>
-                            {selectedLawyerId === lawyer._id && (
-                              <span className="px-2 py-0.5 bg-blue-700 text-white text-xs font-bold rounded-full">Selected</span>
-                            )}
-                          </div>
-                          <p className="text-sm text-gray-500">{lawyer.specialization} Â· {lawyer.experienceLevel}</p>
-                          <div className="flex items-center gap-3 mt-2 text-xs text-gray-600">
-                            <span className="flex items-center gap-1">
-                              <svg className="w-3.5 h-3.5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
-                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                              </svg>
-                              {lawyer.rating.toFixed(1)}
-                            </span>
-                            <span>{lawyer.casesHandled} cases</span>
-                            <span>{lawyer.phone}</span>
-                          </div>
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                          <p className="font-black text-blue-950 text-lg">LKR {lawyer.hourlyRate.toLocaleString()}</p>
-                          <p className="text-xs text-gray-400">per hour</p>
-                        </div>
-                      </div>
-                    </button>
-                  ))
-              )}
-            </div>
+                <p className="text-xs text-gray-400 mb-5">A one-time code will be sent to your registered email to confirm the change.</p>
 
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-gray-100 flex-shrink-0 space-y-3">
-              {bookingError && (
-                <div className="px-4 py-2 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">{bookingError}</div>
-              )}
-              {bookingSuccess && (
-                <div className="px-4 py-2 bg-green-50 border border-green-200 rounded-xl text-green-700 text-sm font-semibold">{bookingSuccess}</div>
-              )}
-              <div className="flex gap-3">
-                <button onClick={closeBookingModal} className="flex-1 py-3 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:bg-gray-50 transition-colors text-sm">
-                  Cancel
-                </button>
-                <button
-                  onClick={handleBookLawyer}
-                  disabled={!selectedLawyerId || bookingLoading || !!bookingSuccess}
-                  className="flex-1 py-3 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm"
-                >
-                  {bookingLoading ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : null}
-                  {bookingLoading ? 'Booking...' : 'Confirm Booking'}
-                </button>
+                {/* idle */}
+                {pwStep === 'idle' && (
+                  <button onClick={() => { setPwStep('form'); setPwErr(''); }}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold rounded-lg transition-colors">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                    </svg>
+                    Change Password
+                  </button>
+                )}
+
+                {/* step: enter new password */}
+                {pwStep === 'form' && (
+                  <div className="space-y-4">
+                    {pwErr && <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{pwErr}</p>}
+                    <div>
+                      <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">New Password</label>
+                      <input type="password" value={pwNewPass} onChange={e => setPwNewPass(e.target.value)}
+                        placeholder="Minimum 8 characters"
+                        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-500/20" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">Confirm New Password</label>
+                      <input type="password" value={pwConfirmPass} onChange={e => setPwConfirmPass(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-500/20" />
+                    </div>
+                    <button onClick={sendPwOtp} disabled={pwBusy}
+                      className="w-full py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-colors">
+                      {pwBusy ? 'Sending OTP…' : 'Send OTP to Email'}
+                    </button>
+                  </div>
+                )}
+
+                {/* step: enter OTP */}
+                {pwStep === 'otp' && (
+                  <div className="space-y-4">
+                    <div className="flex items-start gap-3 bg-blue-50 rounded-lg px-4 py-3">
+                      <svg className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                      </svg>
+                      <p className="text-sm text-blue-800">{pwMsg || `OTP sent to ${pwEmailHint}`}. Enter it below within 5 minutes.</p>
+                    </div>
+                    {pwErr && <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{pwErr}</p>}
+                    <div>
+                      <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wider">One-Time Password</label>
+                      <input type="text" inputMode="numeric" maxLength={6}
+                        value={pwOtp} onChange={e => setPwOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="6-digit OTP"
+                        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm font-mono tracking-widest focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-500/20" />
+                    </div>
+                    <button onClick={verifyPwOtp} disabled={pwBusy || pwOtp.length < 6}
+                      className="w-full py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-colors">
+                      {pwBusy ? 'Verifying…' : 'Verify & Update Password'}
+                    </button>
+                    <p className="text-center text-xs text-gray-400">
+                      Didn&apos;t receive it?{' '}
+                      <button onClick={() => { setPwStep('form'); setPwOtp(''); setPwErr(''); }}
+                        className="text-blue-600 font-semibold hover:underline">Resend OTP</button>
+                    </p>
+                  </div>
+                )}
+
+                {/* done */}
+                {pwStep === 'done' && (
+                  <div className="text-center py-4 space-y-3">
+                    <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                      <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                      </svg>
+                    </div>
+                    <p className="font-bold text-green-700">Password updated successfully!</p>
+                    <p className="text-xs text-gray-400">Use your new password the next time you log in.</p>
+                    <button onClick={resetPwFlow} className="text-sm text-blue-600 font-semibold hover:underline">Close</button>
+                  </div>
+                )}
               </div>
+
             </div>
-          </div>
+          )}
+
         </div>
-      )}
+      </main>
     </div>
   );
 }

@@ -1,13 +1,10 @@
 ﻿'use client';
 
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { generateConciseSMSSummary, FineSummaryData } from '@/lib/fineSummary';
 import { useRouter } from 'next/navigation';
-import LicenseScanner, { ScanResult } from '@/components/LicenseScanner';
-import { VehiclePlateScanner } from '@/components/LicenseScanner';
-import { VehiclePlateScanResult } from '@/utils/ocrScanner';
 
 const LocationMap = dynamic(() => import('@/components/LocationMap'), { ssr: false });
 
@@ -34,8 +31,16 @@ export default function AddFine() {
     const [showSuccess, setShowSuccess] = useState(false);
     const [warningTriggered, setWarningTriggered] = useState(false);
     const [incidentCount, setIncidentCount] = useState(0);
+    const [vaultInfo, setVaultInfo] = useState<{ vault_id: string; citizen_access_link: string; citizen_linked: boolean } | null>(null);
     const [user, setUser] = useState<any>(null);
     const [pageLoading, setPageLoading] = useState(true);
+
+    // OCR license scan state
+    const [isScanning, setIsScanning] = useState(false);
+    const [ocrPreview, setOcrPreview] = useState<string | null>(null);
+    const [ocrFields, setOcrFields] = useState<{ label: string; value: string }[]>([]);
+    const [ocrError, setOcrError] = useState<string | null>(null);
+    const licenseInputRef = useRef<HTMLInputElement>(null);
 
 
     const menuItems = [
@@ -100,6 +105,95 @@ export default function AddFine() {
         checkAuth();
     }, [router]);
 
+    // ── OCR: parse Sri Lanka Driving Licence text ───────────────────────────
+    // Sri Lanka DL field codes:
+    //   5    → Licence Number  (e.g. B357808)
+    //   4d   → NIC Number      (e.g. C4VWVV906)
+    //   2,1  → Full Name       (e.g. LARS THIELMANN)
+    //   8    → Address
+    //   3    → Date of Birth
+    const parseSriLankaDL = (rawText: string) => {
+        // Normalise: collapse spaces around field-code separators
+        const text = rawText.replace(/\r/g, '').replace(/\t/g, ' ');
+
+        const extract = (pattern: RegExp): string => {
+            const m = text.match(pattern);
+            return m ? m[1].replace(/\s{2,}/g, ' ').trim() : '';
+        };
+
+        // NIC — field 4d (9-12 alphanumeric chars)
+        const nicNumber = extract(/4\s*[Dd][.\s:]+([A-Z0-9]{8,12})/i)
+            || extract(/NIC[.\s:]+([A-Z0-9]{8,12})/i);
+
+        // Licence number — field 5 (letter + 5-8 digits)
+        const licenseNumber = extract(/(?:^|\s|\n)5[.\s:]+([A-Z]{1,2}\d{5,8})/im)
+            || extract(/LIC[.\s:]+([A-Z]{1,2}\d{5,8})/i);
+
+        // Full name — field 2,1  (may span the rest of the line)
+        const driverName = extract(/2\s*[,.]?\s*1[.\s:]+([A-Z][A-Z\s\-']{1,50}?)(?=\s{2,}|\n|8[.\s]|3[.\s]|$)/i)
+            || extract(/NAME[.\s:]+([A-Z][A-Z\s\-']{1,50}?)(?=\s{2,}|\n|$)/i);
+
+        // Address — field 8
+        const driverAddress = extract(/8[.\s:]+([A-Z0-9,\s/]{5,80}?)(?=\s{2,}|\n|3[.\s]|4[a-d]|\d+[.\s]|$)/i);
+
+        return { nicNumber, licenseNumber, driverName, driverAddress };
+    };
+
+    const handleLicenseScan = async (file: File) => {
+        setIsScanning(true);
+        setOcrError(null);
+        setOcrFields([]);
+
+        // Show preview immediately
+        const previewUrl = URL.createObjectURL(file);
+        setOcrPreview(previewUrl);
+
+        try {
+            // Dynamic import — keeps bundle small; Tesseract only loaded when scanning
+            const Tesseract = await import('tesseract.js');
+            const worker = await Tesseract.createWorker('eng', 1, {
+                // Quiet logs in production
+                logger: () => {},
+            });
+
+            // PSM 6 = assume a single uniform block of text (works well for ID cards)
+            await worker.setParameters({ tessedit_pageseg_mode: '6' as any });
+
+            const { data: { text } } = await worker.recognize(file);
+            await worker.terminate();
+
+            const parsed = parseSriLankaDL(text);
+
+            // Build detected fields list for UI feedback
+            const detected: { label: string; value: string }[] = [];
+            if (parsed.nicNumber)     detected.push({ label: 'NIC Number',      value: parsed.nicNumber });
+            if (parsed.licenseNumber) detected.push({ label: 'Licence Number',  value: parsed.licenseNumber });
+            if (parsed.driverName)    detected.push({ label: 'Driver Name',     value: parsed.driverName });
+            if (parsed.driverAddress) detected.push({ label: 'Address',         value: parsed.driverAddress });
+
+            if (detected.length === 0) {
+                setOcrError('Could not extract fields automatically. Please verify the image is clear and fill in manually.');
+            } else {
+                setOcrFields(detected);
+            }
+
+            // Auto-fill form — only overwrite if we actually found a value
+            setFormData(prev => ({
+                ...prev,
+                ...(parsed.nicNumber     && { nicNumber:      parsed.nicNumber }),
+                ...(parsed.licenseNumber && { licenseNumber:  parsed.licenseNumber }),
+                ...(parsed.driverName    && { driverName:     parsed.driverName }),
+                ...(parsed.driverAddress && { driverAddress:  parsed.driverAddress }),
+            }));
+        } catch (err: any) {
+            console.error('OCR error:', err);
+            setOcrError('OCR processing failed. Please enter details manually.');
+        } finally {
+            setIsScanning(false);
+        }
+    };
+    // ────────────────────────────────────────────────────────────────────────
+
     const handleViolationToggle = (violationId: string) => {
         setFormData(prev => ({
             ...prev,
@@ -113,23 +207,6 @@ export default function AddFine() {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         router.push('/login');
-    };
-
-    const handleScanComplete = (data: ScanResult) => {
-        setFormData(prev => ({
-            ...prev,
-            nicNumber: data.nicNumber || prev.nicNumber,
-            licenseNumber: data.licenseNumber || prev.licenseNumber,
-            driverName: data.driverName || prev.driverName,
-            driverAddress: data.driverAddress || prev.driverAddress,
-        }));
-    };
-
-    const handleVehicleScanComplete = (data: VehiclePlateScanResult) => {
-        setFormData(prev => ({
-            ...prev,
-            vehicleNumber: data.vehicleNumber || prev.vehicleNumber,
-        }));
     };
 
     const calculateTotal = () => {
@@ -223,7 +300,7 @@ export default function AddFine() {
                 setWarningTriggered(true);
                 setIncidentCount(result.warning.incidentCount);
             }
-
+            
             // Send SMS summary to the driver
             await sendFineSummaryViaSMS();
 
@@ -302,9 +379,7 @@ export default function AddFine() {
                     {/* Logo */}
                     <div className="p-6 border-b border-white/10">
                         <Link href="/" className="flex items-center space-x-3 group">
-                            <div className="w-10 h-10 bg-gradient-to-br from-white to-blue-100 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <span className="text-blue-950 font-black text-lg">A</span>
-                            </div>
+                            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden group-hover:scale-110 transition-transform"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
                             <div>
                                 <span className="text-white font-bold text-xl block">ATPMS</span>
                                 <span className="text-blue-200/60 text-xs">Police Portal</span>
@@ -404,6 +479,50 @@ export default function AddFine() {
                             </div>
                         </div>
 
+                        {vaultInfo && (
+                            <div className="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-6 mb-6 text-left">
+                                <div className="flex items-start space-x-3">
+                                    <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center flex-shrink-0">
+                                        <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                        </svg>
+                                    </div>
+                                    <div className="flex-1">
+                                        <h3 className="font-bold text-indigo-900 mb-2">Evidence Vault Created</h3>
+                                        <div className="space-y-2 text-sm">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-indigo-800/70">Vault ID</span>
+                                                <span className="font-mono font-bold text-indigo-900 bg-indigo-100 px-2 py-0.5 rounded">{vaultInfo.vault_id}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-indigo-800/70">Citizen Access</span>
+                                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${vaultInfo.citizen_linked ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                    {vaultInfo.citizen_linked ? 'Linked' : 'Not Registered'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="mt-3 p-3 bg-white rounded-lg border border-indigo-200">
+                                            <p className="text-xs text-indigo-800/60 mb-1">Citizen Access Link</p>
+                                            <div className="flex items-center space-x-2">
+                                                <code className="text-xs text-indigo-900 font-mono flex-1 break-all">{typeof window !== 'undefined' ? window.location.origin : ''}{vaultInfo.citizen_access_link}</code>
+                                                <button
+                                                    onClick={() => {
+                                                        navigator.clipboard.writeText(`${window.location.origin}${vaultInfo.citizen_access_link}`);
+                                                    }}
+                                                    className="p-1.5 bg-indigo-100 rounded-md hover:bg-indigo-200 transition-colors flex-shrink-0"
+                                                    title="Copy link"
+                                                >
+                                                    <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {warningTriggered && (
                             <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-6 mb-6">
                                 <div className="flex items-start space-x-3">
@@ -438,6 +557,7 @@ export default function AddFine() {
                                     setShowSuccess(false);
                                     setWarningTriggered(false);
                                     setIncidentCount(0);
+                                    setVaultInfo(null);
                                     setStep(1);
                                     setFormData({
                                         nicNumber: '',
@@ -545,11 +665,141 @@ export default function AddFine() {
                                             </div>
                                             <div>
                                                 <h2 className="text-xl font-bold text-blue-950">Driver Information</h2>
-                                                <p className="text-sm text-blue-800/60">Enter the offender's details</p>
+                                                <p className="text-sm text-blue-800/60">Scan the driving licence or enter details manually</p>
                                             </div>
                                         </div>
 
-                                        <LicenseScanner onScanComplete={handleScanComplete} />
+                                        {/* ── OCR Licence Scanner ───────────────────────────────── */}
+                                        <div className="bg-gradient-to-br from-indigo-50 to-blue-50 border-2 border-dashed border-indigo-200 rounded-2xl p-5 mb-2">
+                                            <div className="flex items-center gap-2 mb-3">
+                                                <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center shrink-0">
+                                                    <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                    </svg>
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm font-bold text-indigo-900">Smart Licence Scanner (OCR)</p>
+                                                    <p className="text-xs text-indigo-600">Capture or upload the Sri Lanka Driving Licence to auto-fill fields</p>
+                                                </div>
+                                            </div>
+
+                                            {/* Buttons row */}
+                                            <div className="flex flex-wrap gap-2 mb-3">
+                                                {/* Camera capture */}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => licenseInputRef.current?.click()}
+                                                    disabled={isScanning}
+                                                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700 transition disabled:opacity-50"
+                                                >
+                                                    {isScanning ? (
+                                                        <>
+                                                            <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                                            Scanning…
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                            </svg>
+                                                            Capture Licence
+                                                        </>
+                                                    )}
+                                                </button>
+
+                                                {/* Upload from gallery */}
+                                                <label className="flex items-center gap-2 px-4 py-2 bg-white border-2 border-indigo-200 text-indigo-700 text-sm font-semibold rounded-xl hover:bg-indigo-50 transition cursor-pointer">
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                                                    </svg>
+                                                    Upload Image
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        className="hidden"
+                                                        onChange={(e) => {
+                                                            const file = e.target.files?.[0];
+                                                            if (file) handleLicenseScan(file);
+                                                            e.target.value = '';
+                                                        }}
+                                                    />
+                                                </label>
+
+                                                {/* Hidden camera input (capture="environment" = rear camera on mobile) */}
+                                                <input
+                                                    ref={licenseInputRef}
+                                                    type="file"
+                                                    accept="image/*"
+                                                    capture="environment"
+                                                    className="hidden"
+                                                    onChange={(e) => {
+                                                        const file = e.target.files?.[0];
+                                                        if (file) handleLicenseScan(file);
+                                                        e.target.value = '';
+                                                    }}
+                                                />
+                                            </div>
+
+                                            {/* Preview + results row */}
+                                            {(ocrPreview || isScanning || ocrError || ocrFields.length > 0) && (
+                                                <div className="flex flex-col sm:flex-row gap-4 mt-3">
+                                                    {/* Licence image preview */}
+                                                    {ocrPreview && (
+                                                        <div className="shrink-0">
+                                                            <img
+                                                                src={ocrPreview}
+                                                                alt="Licence preview"
+                                                                className="w-full sm:w-48 h-28 object-cover rounded-xl border-2 border-indigo-200 shadow"
+                                                            />
+                                                        </div>
+                                                    )}
+
+                                                    {/* Results */}
+                                                    <div className="flex-1">
+                                                        {isScanning && (
+                                                            <div className="flex items-center gap-2 text-indigo-700 text-sm font-medium">
+                                                                <span className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                                                                Reading licence with OCR engine…
+                                                            </div>
+                                                        )}
+
+                                                        {ocrError && (
+                                                            <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
+                                                                <svg className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                                </svg>
+                                                                {ocrError}
+                                                            </div>
+                                                        )}
+
+                                                        {ocrFields.length > 0 && (
+                                                            <div>
+                                                                <p className="text-xs font-bold text-green-700 mb-2 flex items-center gap-1">
+                                                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                                    </svg>
+                                                                    Auto-filled {ocrFields.length} field{ocrFields.length > 1 ? 's' : ''} — please verify below
+                                                                </p>
+                                                                <div className="space-y-1">
+                                                                    {ocrFields.map((f) => (
+                                                                        <div key={f.label} className="flex items-baseline gap-2 text-xs">
+                                                                            <span className="text-gray-500 font-semibold w-24 shrink-0">{f.label}:</span>
+                                                                            <span className="text-indigo-900 font-mono font-bold">{f.value}</span>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                                <p className="text-xs text-gray-400 mt-2">
+                                                                    Phone number is not on the licence — please enter it manually below.
+                                                                </p>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                        {/* ──────────────────────────────────────────────────────── */}
 
                                         <div className="grid sm:grid-cols-2 gap-4">
                                             <div>
@@ -584,7 +834,6 @@ export default function AddFine() {
                                                     placeholder="CAB-1234"
                                                     className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all uppercase"
                                                 />
-                                                <VehiclePlateScanner onScanComplete={handleVehicleScanComplete} />
                                             </div>
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">Vehicle Type *</label>
@@ -797,20 +1046,14 @@ export default function AddFine() {
                                         )}
 
                                         {/* React Leaflet Map Component */}
-                                        {typeof window !== 'undefined' && formData.latitude && formData.longitude && (
-                                            <LocationMap
-                                                markers={[{
-                                                    id: 'incident-location',
-                                                    lat: parseFloat(formData.latitude),
-                                                    lng: parseFloat(formData.longitude),
-                                                    title: formData.location || 'Incident Location',
-                                                    type: 'incident',
-                                                    color: 'red',
-                                                }]}
-                                                center={[parseFloat(formData.latitude), parseFloat(formData.longitude)]}
-                                                zoom={15}
-                                            />
+                                        {typeof window !== 'undefined' && (
+                                           <LocationMap
+                                               latitude={formData.latitude}
+                                               longitude={formData.longitude}
+                                               location={formData.location}
+                                           />
                                         )}
+
 
                                         <div>
                                             <label className="block text-sm font-semibold text-blue-950 mb-2">Additional Notes</label>

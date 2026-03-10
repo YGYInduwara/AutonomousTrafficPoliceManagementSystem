@@ -20,6 +20,7 @@ export default function middleware(request: NextRequest) {
     '/signup',
     '/register',
     '/police',
+    '/police-entry',
     '/admin',
     '/court',
     '/citizen',

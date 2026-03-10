@@ -7,6 +7,11 @@ import User from '@/models/User';
 import { verifyToken } from '@/lib/auth';
 import { isValidViolationCode, getViolationName, getViolationAmount } from '@/lib/violationMapping';
 import { checkAndSendIncidentWarning } from '@/lib/incidentWarningService';
+import {
+  sanitizeStr, validateName, validatePhone, validateNIC,
+  validateVehicleNumber, validateLicenceNo, validateAmount, validateLatLng,
+  validateText, normalizeNIC, firstError,
+} from '@/lib/validate';
 import mongoose from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -97,39 +102,62 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
 
-    const {
-      nic,
-      driver_name,
-      phone,
-      vehicle_number,
-      violation_id,
-      fine_amount,
-      latitude,
-      longitude,
-      location_address,
-      description,
-    } = body;
+    // ── Sanitise inputs ────────────────────────────────────────────────────────
+    const nic            = sanitizeStr(body.nic ?? '').toUpperCase();
+    const driver_name    = sanitizeStr(body.driver_name ?? '');
+    const phone          = sanitizeStr(body.phone ?? '');
+    const vehicle_number = sanitizeStr(body.vehicle_number ?? '').toUpperCase();
+    const violation_id   = sanitizeStr(body.violation_id ?? '');
+    const fine_amount    = body.fine_amount;
+    const latitude       = body.latitude;
+    const longitude      = body.longitude;
+    const location_address = sanitizeStr(body.location_address ?? '');
+    const description      = sanitizeStr(body.description ?? '');
+    const licence_no       = sanitizeStr(body.licence_no ?? '');
 
-    // Validate required fields
-    if (!nic || !driver_name || !phone || !vehicle_number) {
+    // ── Validate required fields ───────────────────────────────────────────────
+    const err = firstError([
+      validateNIC(nic),
+      validateName(driver_name),
+      validatePhone(phone),
+      validateVehicleNumber(vehicle_number),
+    ]);
+    if (err) return NextResponse.json({ success: false, message: err }, { status: 400 });
+
+    // ── Validate optional location ─────────────────────────────────────────────
+    if (latitude !== undefined && longitude !== undefined) {
+      const latLngErr = validateLatLng(latitude, longitude);
+      if (latLngErr) return NextResponse.json({ success: false, message: latLngErr }, { status: 400 });
+    }
+
+    if (location_address) {
+      const addrErr = validateText(location_address, 'Location address', { max: 300 });
+      if (addrErr) return NextResponse.json({ success: false, message: addrErr }, { status: 400 });
+    }
+
+    if (description) {
+      const descErr = validateText(description, 'Description', { max: 1000 });
+      if (descErr) return NextResponse.json({ success: false, message: descErr }, { status: 400 });
+    }
+
+    // ── Validate optional licence number ───────────────────────────────────────
+    if (licence_no) {
+      const licErr = validateLicenceNo(licence_no);
+      if (licErr) return NextResponse.json({ success: false, message: licErr }, { status: 400 });
+    }
+
+    // ── Validate violation code ────────────────────────────────────────────────
+    if (!violation_id || !isValidViolationCode(violation_id)) {
       return NextResponse.json(
-        {
-          success: false,
-          message: 'Missing required fields: nic, driver_name, phone, vehicle_number',
-        },
+        { success: false, message: `Invalid or missing violation code: ${violation_id}` },
         { status: 400 }
       );
     }
 
-    // Validate violation code
-    if (!violation_id || !isValidViolationCode(violation_id)) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: `Invalid or missing violation code: ${violation_id}`,
-        },
-        { status: 400 }
-      );
+    // ── Validate custom fine amount if provided ───────────────────────────────
+    if (fine_amount !== undefined && fine_amount !== null && fine_amount !== '') {
+      const amtErr = validateAmount(fine_amount, 'Fine amount');
+      if (amtErr) return NextResponse.json({ success: false, message: amtErr }, { status: 400 });
     }
 
     // Get violation details from mapping
@@ -141,17 +169,18 @@ export async function POST(request: NextRequest) {
 
     const fine = new Fine({
       officer_id: officerId,
-      nic,
+      nic: normalizeNIC(nic),
       driver_name,
       phone,
       vehicle_number,
       violation_code: violation_id,
       violation_name: violationName,
       fine_amount: calculatedFineAmount,
-      latitude: latitude || undefined,
-      longitude: longitude || undefined,
+      latitude:  latitude  !== undefined ? String(latitude)  : undefined,
+      longitude: longitude !== undefined ? String(longitude) : undefined,
       location_address: location_address || undefined,
-      description: description || undefined,
+      description:      description || undefined,
+      licence_no:       licence_no   || undefined,
     });
 
     await fine.save();
@@ -211,13 +240,15 @@ export async function POST(request: NextRequest) {
       // Don't fail the fine creation if vault creation fails
     }
 
-    // Check for incident warning (3 incidents in same month)
-    const warningResult = await checkAndSendIncidentWarning(
-      nic,
+    // Send fine-issued SMS notification + repeat-offender warning if needed
+    const smsResult = await checkAndSendIncidentWarning(
+      normalizeNIC(nic),
       phone,
       driver_name,
       violationName,
-      vehicle_number
+      vehicle_number,
+      String(fine._id),
+      Number(calculatedFineAmount),
     );
 
     return NextResponse.json(
@@ -227,17 +258,11 @@ export async function POST(request: NextRequest) {
         message: 'Fine recorded successfully',
         fine: fine,
         vault: vaultData,
-        warning: warningResult.warned
-          ? {
-              triggered: true,
-              incidentCount: warningResult.count,
-              message:
-                'Warning SMS sent to driver for 3rd incident this month',
-            }
-          : {
-              triggered: false,
-              incidentCount: warningResult.count,
-            },
+        sms: {
+          notificationSent: smsResult.notificationSent,
+          warningSent:      smsResult.warningSent,
+          totalFines:       smsResult.totalFines,
+        },
       },
       { status: 201 }
     );

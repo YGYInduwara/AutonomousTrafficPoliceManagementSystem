@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 
-async function speakText(text: string, ttsRef: React.MutableRefObject<HTMLAudioElement | null>) {
+async function speakText(text: string, ttsRef: { current: HTMLAudioElement | null }) {
   if (ttsRef.current) { ttsRef.current.pause(); ttsRef.current = null; }
   try {
     const res = await fetch('/api/tts', {
@@ -31,8 +31,8 @@ async function speakText(text: string, ttsRef: React.MutableRefObject<HTMLAudioE
 
 interface Message {
   _id: string;
-  sender_id: { _id: string; name: string; role: string };
-  sender_role: 'user' | 'lawyer';
+  sender_id?: { _id: string; name: string; role: string };
+  sender_role: 'user' | 'lawyer' | 'ai';
   content: string;
   message_type: 'text' | 'ai_generated';
   createdAt: string;
@@ -58,7 +58,6 @@ export default function LawyerChatPage() {
   const { vaultId } = useParams() as { vaultId: string };
   const router = useRouter();
 
-  const [user, setUser]               = useState<any>(null);
   const [token, setToken]             = useState('');
   const [messages, setMessages]       = useState<Message[]>([]);
   const [vaultInfo, setVaultInfo]     = useState<VaultInfo | null>(null);
@@ -72,11 +71,14 @@ export default function LawyerChatPage() {
   const [showSummary, setShowSummary] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [aiSuggestion, setAiSuggestion] = useState('');
+  // Mobile: which panel is visible
+  const [activeMobilePanel, setActiveMobilePanel] = useState<'client' | 'ai'>('client');
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const pollingRef     = useRef<NodeJS.Timeout | null>(null);
-  const textareaRef    = useRef<HTMLTextAreaElement>(null);
-  const ttsAudioRef    = useRef<HTMLAudioElement | null>(null);
+  const clientEndRef = useRef<HTMLDivElement>(null);
+  const aiEndRef     = useRef<HTMLDivElement>(null);
+  const pollingRef   = useRef<NodeJS.Timeout | null>(null);
+  const textareaRef  = useRef<HTMLTextAreaElement>(null);
+  const ttsAudioRef  = useRef<HTMLAudioElement | null>(null);
 
   // ── Auth ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -86,7 +88,6 @@ export default function LawyerChatPage() {
     try {
       const parsed = JSON.parse(usr);
       if (parsed.role !== 'lawyer') { router.push('/login'); return; }
-      setUser(parsed);
       setToken(tok);
     } catch { router.push('/login'); }
   }, [router]);
@@ -112,14 +113,23 @@ export default function LawyerChatPage() {
     return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
   }, [token, fetchMessages]);
 
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
-
+  // ── Auto-grow textarea ────────────────────────────────────────────────────
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 120) + 'px';
   }, [input]);
+
+  // ── Split messages into two panels ───────────────────────────────────────
+  // Client panel: all non-AI messages (lawyer + citizen messages)
+  // AI panel: AI Legal Assistant responses only
+  const clientMessages = messages.filter(m => m.sender_role !== 'ai');
+  const aiMessages     = messages.filter(m => m.sender_role === 'ai');
+
+  // ── Auto-scroll each panel ────────────────────────────────────────────────
+  useEffect(() => { clientEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [clientMessages.length]);
+  useEffect(() => { aiEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [aiMessages.length]);
 
   // ── Send ──────────────────────────────────────────────────────────────────
   const handleSend = async (isAiGenerated = false) => {
@@ -174,7 +184,6 @@ export default function LawyerChatPage() {
     finally  { setSummarizing(false); }
   };
 
-  // ── Loading screen ─────────────────────────────────────────────────────────
   if (loading) {
     return (
       <div className="min-h-screen bg-blue-50/50 flex items-center justify-center">
@@ -187,14 +196,13 @@ export default function LawyerChatPage() {
   }
 
   return (
-    <div className="min-h-screen bg-blue-50/50 flex">
+    <div className="h-screen bg-blue-50/50 flex overflow-hidden">
 
       {/* ── Sidebar ─────────────────────────────────────────────────────────── */}
       <aside className={`fixed inset-y-0 left-0 w-72 bg-blue-950 transform ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       } lg:translate-x-0 transition-transform duration-300 z-50 flex flex-col`}>
 
-        {/* Logo */}
         <div className="p-6 border-b border-white/10">
           <Link href="/lawyer/dashboard" className="flex items-center space-x-3">
             <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden">
@@ -207,7 +215,6 @@ export default function LawyerChatPage() {
           </Link>
         </div>
 
-        {/* Case details */}
         {vaultInfo && (
           <div className="p-5 border-b border-white/10 space-y-3">
             <p className="text-xs font-semibold text-blue-200/50 uppercase tracking-wider">Case Details</p>
@@ -278,7 +285,6 @@ export default function LawyerChatPage() {
           </button>
         </div>
 
-        {/* Nav */}
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
           <Link
             href="/lawyer/dashboard"
@@ -297,10 +303,10 @@ export default function LawyerChatPage() {
       )}
 
       {/* ── Main area ───────────────────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col lg:ml-72 min-h-screen">
+      <div className="flex-1 flex flex-col lg:ml-72 min-w-0 overflow-hidden">
 
         {/* Header */}
-        <header className="sticky top-0 z-30 bg-white border-b border-blue-100">
+        <header className="flex-shrink-0 bg-white border-b border-blue-100 z-30">
           <div className="flex items-center gap-3 px-4 sm:px-6 py-4">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-blue-50">
               <svg className="w-6 h-6 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -325,9 +331,49 @@ export default function LawyerChatPage() {
           </div>
         </header>
 
+        {/* Mobile panel tab switcher */}
+        <div className="lg:hidden flex-shrink-0 flex bg-white border-b border-blue-100">
+          <button
+            onClick={() => setActiveMobilePanel('client')}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+              activeMobilePanel === 'client'
+                ? 'border-blue-950 text-blue-950 bg-blue-50/50'
+                : 'border-transparent text-blue-800/40 hover:text-blue-950'
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            Client Chat
+            {clientMessages.length > 0 && (
+              <span className="bg-blue-950 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center leading-none">
+                {clientMessages.length > 9 ? '9+' : clientMessages.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveMobilePanel('ai')}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+              activeMobilePanel === 'ai'
+                ? 'border-blue-600 text-blue-700 bg-blue-50/50'
+                : 'border-transparent text-blue-800/40 hover:text-blue-700'
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            AI Messages
+            {aiMessages.length > 0 && (
+              <span className="bg-blue-600 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center leading-none">
+                {aiMessages.length > 9 ? '9+' : aiMessages.length}
+              </span>
+            )}
+          </button>
+        </div>
+
         {/* Error */}
         {error && (
-          <div className="mx-4 sm:mx-6 mt-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm flex items-center justify-between gap-3">
+          <div className="flex-shrink-0 mx-4 sm:mx-6 mt-3 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm flex items-center justify-between gap-3">
             <span>{error}</span>
             <button onClick={() => setError('')} className="text-red-400 hover:text-red-600 flex-shrink-0">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -339,7 +385,7 @@ export default function LawyerChatPage() {
 
         {/* AI suggestion banner */}
         {aiSuggestion && (
-          <div className="mx-4 sm:mx-6 mt-4 px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-xl text-blue-700 text-xs flex items-center gap-2">
+          <div className="flex-shrink-0 mx-4 sm:mx-6 mt-3 px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-xl text-blue-700 text-xs flex items-center gap-2">
             <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
@@ -347,54 +393,144 @@ export default function LawyerChatPage() {
           </div>
         )}
 
-        {/* ── Messages ──────────────────────────────────────────────────────── */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4">
-          {messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full py-20 text-center">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-4">
-                <svg className="w-8 h-8 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+        {/* ── Two-panel message area ─────────────────────────────────────────── */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+
+          {/* Panel 1: Client Conversation */}
+          <div className={`${activeMobilePanel === 'client' ? 'flex' : 'hidden'} lg:flex flex-col flex-1 min-h-0 overflow-hidden lg:border-r border-blue-100`}>
+
+            {/* Desktop panel header */}
+            <div className="hidden lg:flex items-center gap-2.5 px-4 py-2.5 bg-white border-b border-blue-100 flex-shrink-0">
+              <div className="w-6 h-6 bg-blue-950 rounded-full flex items-center justify-center flex-shrink-0">
+                <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
               </div>
-              <p className="text-blue-950 font-semibold">No messages yet</p>
-              <p className="text-blue-800/50 text-sm mt-1">
-                Use <span className="text-blue-700 font-semibold">AI Reply Suggestion</span> to draft your first message
-              </p>
+              <div>
+                <span className="text-xs font-bold text-blue-950">Client Conversation</span>
+                <span className="text-blue-800/40 text-xs ml-2">Messages between you and the client</span>
+              </div>
+              <span className="ml-auto text-xs font-mono text-blue-800/30 bg-blue-50 px-2 py-0.5 rounded-full">{clientMessages.length}</span>
             </div>
-          ) : (
-            messages.map((msg) => {
-              const isMine = msg.sender_role === 'lawyer';
-              return (
-                <div key={msg._id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-xs sm:max-w-md lg:max-w-lg group ${isMine ? '' : 'flex items-end gap-2'}`}>
-                    {!isMine && (
-                      <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 mb-1">
-                        <svg className="w-4 h-4 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+
+            {/* Message list */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
+              {clientMessages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full py-10 text-center">
+                  <div className="w-14 h-14 bg-blue-100 rounded-full flex items-center justify-center mb-3">
+                    <svg className="w-7 h-7 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                    </svg>
+                  </div>
+                  <p className="text-blue-950 font-semibold text-sm">No messages yet</p>
+                  <p className="text-blue-800/50 text-sm mt-1">
+                    Use <span className="text-blue-700 font-semibold">AI Reply Suggestion</span> to draft your first message
+                  </p>
+                </div>
+              ) : (
+                clientMessages.map((msg) => {
+                  const isMine = msg.sender_role === 'lawyer';
+                  return (
+                    <div key={msg._id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+                      <div className={`max-w-xs sm:max-w-sm lg:max-w-md group ${isMine ? '' : 'flex items-end gap-2'}`}>
+                        {!isMine && (
+                          <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 mb-1">
+                            <svg className="w-4 h-4 text-blue-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                          </div>
+                        )}
+                        <div className="flex flex-col">
+                          {!isMine && (
+                            <p className="text-xs text-blue-800/50 mb-1 ml-1 font-semibold">
+                              {msg.sender_id?.name || 'Client'}
+                            </p>
+                          )}
+                          {isMine && msg.message_type === 'ai_generated' && (
+                            <p className="text-right text-xs text-blue-400 mb-1">AI-assisted</p>
+                          )}
+                          <div className={`px-4 py-3 text-sm leading-relaxed ${
+                            isMine
+                              ? 'bg-blue-950 text-white rounded-2xl rounded-br-sm'
+                              : 'bg-white text-blue-950 border border-blue-100 shadow-sm rounded-2xl rounded-bl-sm'
+                          }`}>
+                            {msg.content}
+                          </div>
+                          <div className={`flex items-center gap-2 mt-1 ${isMine ? 'justify-end' : 'justify-start ml-1'}`}>
+                            <span className="text-xs text-blue-800/40">
+                              {new Date(msg.createdAt).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                            {!isMine && (
+                              <button
+                                onClick={() => speak(msg.content)}
+                                title="Read aloud"
+                                className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-lg hover:bg-blue-100 text-blue-400 hover:text-blue-600"
+                              >
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072M12 6v12m0 0l-3-3m3 3l3-3" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={clientEndRef} />
+            </div>
+          </div>
+
+          {/* Panel 2: AI Legal Assistant (client's AI conversations) */}
+          <div className={`${activeMobilePanel === 'ai' ? 'flex' : 'hidden'} lg:flex flex-col flex-1 min-h-0 overflow-hidden bg-blue-50/30`}>
+
+            {/* Desktop panel header */}
+            <div className="hidden lg:flex items-center gap-2.5 px-4 py-2.5 bg-blue-50 border-b border-blue-200 flex-shrink-0">
+              <div className="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center flex-shrink-0">
+                <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <div>
+                <span className="text-xs font-bold text-blue-700">AI Legal Assistant</span>
+                <span className="text-blue-700/50 text-xs ml-2">AI responses to your client (read-only)</span>
+              </div>
+              <span className="ml-auto text-xs font-mono text-blue-700/40 bg-blue-100 px-2 py-0.5 rounded-full">{aiMessages.length}</span>
+            </div>
+
+            {/* Message list */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
+              {aiMessages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full py-10 text-center">
+                  <div className="w-14 h-14 bg-blue-100 rounded-full flex items-center justify-center mb-3">
+                    <svg className="w-7 h-7 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                  </div>
+                  <p className="text-blue-700 font-semibold text-sm">No AI messages yet</p>
+                  <p className="text-blue-700/50 text-xs mt-1 max-w-xs">
+                    When your client asks the AI Legal Assistant, responses will appear here for your reference.
+                  </p>
+                </div>
+              ) : (
+                aiMessages.map((msg) => (
+                  <div key={msg._id} className="flex justify-start">
+                    <div className="max-w-xs sm:max-w-sm lg:max-w-md group flex items-end gap-2">
+                      <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center flex-shrink-0 mb-1">
+                        <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                         </svg>
                       </div>
-                    )}
-                    <div className="flex flex-col">
-                      {!isMine && (
-                        <p className="text-xs text-blue-800/50 mb-1 ml-1 font-semibold">
-                          {msg.sender_id?.name || 'Client'}
-                        </p>
-                      )}
-                      {isMine && msg.message_type === 'ai_generated' && (
-                        <p className="text-right text-xs text-blue-400 mb-1">AI-assisted</p>
-                      )}
-                      <div className={`px-4 py-3 text-sm leading-relaxed ${
-                        isMine
-                          ? 'bg-blue-950 text-white rounded-2xl rounded-br-sm'
-                          : 'bg-white text-blue-950 border border-blue-100 shadow-sm rounded-2xl rounded-bl-sm'
-                      }`}>
-                        {msg.content}
-                      </div>
-                      <div className={`flex items-center gap-2 mt-1 ${isMine ? 'justify-end' : 'justify-start ml-1'}`}>
-                        <span className="text-xs text-blue-800/40">
-                          {new Date(msg.createdAt).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                        {!isMine && (
+                      <div className="flex flex-col">
+                        <p className="text-xs text-blue-600 font-semibold mb-1 ml-1">AI Legal Assistant</p>
+                        <div className="px-4 py-3 text-sm leading-relaxed bg-white text-blue-950 border border-blue-200 shadow-sm rounded-2xl rounded-bl-sm">
+                          {msg.content}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 ml-1">
+                          <span className="text-xs text-blue-700/40">
+                            {new Date(msg.createdAt).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
                           <button
                             onClick={() => speak(msg.content)}
                             title="Read aloud"
@@ -404,19 +540,19 @@ export default function LawyerChatPage() {
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072M12 6v12m0 0l-3-3m3 3l3-3" />
                             </svg>
                           </button>
-                        )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              );
-            })
-          )}
-          <div ref={messagesEndRef} />
+                ))
+              )}
+              <div ref={aiEndRef} />
+            </div>
+          </div>
         </div>
 
-        {/* ── Input area ────────────────────────────────────────────────────── */}
-        <div className="bg-white border-t border-blue-100 px-4 sm:px-6 py-4">
+        {/* ── Input area (client conversation only) ─────────────────────────── */}
+        <div className="flex-shrink-0 bg-white border-t border-blue-100 px-4 sm:px-6 py-4">
           <div className="flex items-end gap-3">
             <textarea
               ref={textareaRef}
@@ -452,7 +588,6 @@ export default function LawyerChatPage() {
       {showSummary && summaryData && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setShowSummary(false)}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-            {/* Header */}
             <div className="bg-blue-950 px-6 py-4 rounded-t-2xl flex items-center justify-between flex-shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 bg-white/10 rounded-xl flex items-center justify-center">
@@ -468,10 +603,7 @@ export default function LawyerChatPage() {
               <button onClick={() => setShowSummary(false)} className="text-white/60 hover:text-white text-2xl font-light leading-none">&times;</button>
             </div>
 
-            {/* Body — 3 sections */}
             <div className="overflow-y-auto flex-1 p-5 space-y-4">
-
-              {/* Citizen */}
               <div className="rounded-xl border border-blue-100 overflow-hidden">
                 <div className="flex items-center gap-2 px-4 py-2 bg-blue-950">
                   <svg className="w-4 h-4 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -479,12 +611,8 @@ export default function LawyerChatPage() {
                   </svg>
                   <span className="text-white text-xs font-semibold uppercase tracking-wider">Citizen Messages</span>
                 </div>
-                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">
-                  {summaryData.citizen}
-                </p>
+                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">{summaryData.citizen}</p>
               </div>
-
-              {/* Lawyer */}
               <div className="rounded-xl border border-blue-100 overflow-hidden">
                 <div className="flex items-center gap-2 px-4 py-2 bg-blue-800">
                   <svg className="w-4 h-4 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -492,12 +620,8 @@ export default function LawyerChatPage() {
                   </svg>
                   <span className="text-white text-xs font-semibold uppercase tracking-wider">Lawyer Messages</span>
                 </div>
-                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">
-                  {summaryData.lawyer}
-                </p>
+                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">{summaryData.lawyer}</p>
               </div>
-
-              {/* AI */}
               <div className="rounded-xl border border-blue-100 overflow-hidden">
                 <div className="flex items-center gap-2 px-4 py-2 bg-blue-600">
                   <svg className="w-4 h-4 text-blue-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -505,13 +629,10 @@ export default function LawyerChatPage() {
                   </svg>
                   <span className="text-white text-xs font-semibold uppercase tracking-wider">AI Legal Assistant</span>
                 </div>
-                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">
-                  {summaryData.ai}
-                </p>
+                <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">{summaryData.ai}</p>
               </div>
             </div>
 
-            {/* Footer */}
             <div className="px-5 pb-5 pt-3 border-t border-blue-100 flex items-center gap-3 flex-shrink-0">
               <button
                 onClick={() => speak(`Citizen messages: ${summaryData.citizen}. Lawyer messages: ${summaryData.lawyer}. AI Legal Assistant: ${summaryData.ai}`)}

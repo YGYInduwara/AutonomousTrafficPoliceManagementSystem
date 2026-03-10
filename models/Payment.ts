@@ -5,7 +5,7 @@ export interface IPayment extends Document {
   payer_id: mongoose.Types.ObjectId;
   amount: number;
   currency: string;
-  payment_method: 'card' | 'bank_transfer' | 'online' | 'cash' | 'wallet';
+  payment_method: 'card' | 'bank_transfer' | 'online' | 'cash' | 'wallet' | 'govpay';
   transaction_id?: string;
   gateway_response?: Record<string, unknown>;
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'refunded' | 'cancelled';
@@ -13,6 +13,19 @@ export interface IPayment extends Document {
   refunded_at?: Date;
   receipt_url?: string;
   notes?: string;
+  // GovPay fields
+  govpay_reference?: string;
+  payment_proof_reference?: string;
+  approval_status?: 'pending_review' | 'approved' | 'rejected' | 'not_required';
+  approved_by?: mongoose.Types.ObjectId;
+  approved_at?: Date;
+  rejection_reason?: string;
+  department_bank_account?: {
+    bank_name: string;
+    account_number: string;
+    account_holder: string;
+    branch: string;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,7 +54,7 @@ const PaymentSchema = new Schema<IPayment>(
     },
     payment_method: {
       type: String,
-      enum: ['card', 'bank_transfer', 'online', 'cash', 'wallet'],
+      enum: ['card', 'bank_transfer', 'online', 'cash', 'wallet', 'govpay'],
       required: true,
     },
     transaction_id: {
@@ -75,12 +88,49 @@ const PaymentSchema = new Schema<IPayment>(
       type: String,
       default: undefined,
     },
+    govpay_reference: {
+      type: String,
+      default: undefined,
+      index: true,
+    },
+    payment_proof_reference: {
+      type: String,
+      default: undefined,
+    },
+    approval_status: {
+      type: String,
+      enum: ['pending_review', 'approved', 'rejected', 'not_required'],
+      default: 'not_required',
+      index: true,
+    },
+    approved_by: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: undefined,
+    },
+    approved_at: {
+      type: Date,
+      default: undefined,
+    },
+    rejection_reason: {
+      type: String,
+      default: undefined,
+    },
+    department_bank_account: {
+      bank_name: { type: String, default: undefined },
+      account_number: { type: String, default: undefined },
+      account_holder: { type: String, default: undefined },
+      branch: { type: String, default: undefined },
+    },
   },
   {
     timestamps: true,
   }
 );
 
-const Payment = mongoose.models.Payment || mongoose.model<IPayment>('Payment', PaymentSchema);
+// Delete any stale cached model so schema changes (enum updates, new fields)
+// are always picked up without requiring a server restart.
+delete (mongoose.models as any).Payment;
+const Payment = mongoose.model<IPayment>('Payment', PaymentSchema);
 
 export default Payment;

@@ -10,10 +10,75 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-  });
+  const [formData, setFormData] = useState({ email: '', password: '' });
+
+  // Forgot password state
+  const [forgotStep, setForgotStep] = useState<'closed' | 'email' | 'otp'>('closed');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotEmailHint, setForgotEmailHint] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPw, setForgotNewPw] = useState('');
+  const [forgotConfirmPw, setForgotConfirmPw] = useState('');
+  const [forgotShowPw, setForgotShowPw] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [forgotSuccess, setForgotSuccess] = useState('');
+
+  const openForgot = () => {
+    setForgotStep('email');
+    setForgotEmail('');
+    setForgotOtp('');
+    setForgotNewPw('');
+    setForgotConfirmPw('');
+    setForgotError('');
+    setForgotSuccess('');
+    setForgotEmailHint('');
+  };
+
+  const closeForgot = () => setForgotStep('closed');
+
+  const handleForgotSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotLoading(true);
+    try {
+      const res = await axios.post('/api/auth/forgot-password', { action: 'send', email: forgotEmail });
+      setForgotEmailHint(res.data.email_hint || '');
+      setForgotStep('otp');
+    } catch (err: any) {
+      setForgotError(err.response?.data?.message || 'Failed to send reset code.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleForgotVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError('');
+    if (forgotNewPw !== forgotConfirmPw) {
+      setForgotError('Passwords do not match.');
+      return;
+    }
+    if (forgotNewPw.length < 8) {
+      setForgotError('Password must be at least 8 characters.');
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await axios.post('/api/auth/forgot-password', {
+        action: 'verify',
+        email: forgotEmail,
+        otp: forgotOtp,
+        newPassword: forgotNewPw,
+      });
+      setForgotSuccess(res.data.message);
+      setTimeout(() => { closeForgot(); }, 2500);
+    } catch (err: any) {
+      setForgotError(err.response?.data?.message || 'Failed to reset password.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({
@@ -61,7 +126,7 @@ export default function LoginPage() {
           redirectUrl = '/citizen/dashboard';
           break;
         case 'lawyer':
-          redirectUrl = '/lawyer/marketplace';
+          redirectUrl = '/lawyer/dashboard';
           break;
         default:
           redirectUrl = '/user/dashboard';
@@ -88,8 +153,8 @@ export default function LoginPage() {
       <div className="hidden lg:flex lg:w-1/2 relative z-10 flex-col justify-between p-12">
         <div>
           <Link href="/" className="flex items-center space-x-3">
-            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center">
-              <span className="text-blue-950 font-black text-xl">A</span>
+            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center overflow-hidden">
+              <img src="/logo.png" alt="ATPMS" className="w-10 h-10 object-contain" />
             </div>
             <span className="text-white font-bold text-2xl">ATPMS</span>
           </Link>
@@ -125,8 +190,8 @@ export default function LoginPage() {
           {/* Mobile Logo */}
           <div className="lg:hidden mb-8 text-center">
             <Link href="/en" className="inline-flex items-center space-x-3">
-              <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center">
-                <span className="text-blue-950 font-black text-xl">A</span>
+              <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center overflow-hidden">
+                <img src="/logo.png" alt="ATPMS" className="w-10 h-10 object-contain" />
               </div>
               <span className="text-white font-bold text-2xl">ATPMS</span>
             </Link>
@@ -208,7 +273,7 @@ export default function LoginPage() {
                   <input type="checkbox" className="w-4 h-4 rounded border-blue-200 text-blue-950 focus:ring-blue-950" />
                   <span className="text-sm text-blue-800/60">Remember me</span>
                 </label>
-                <button type="button" className="text-sm font-semibold text-blue-950 hover:underline">
+                <button type="button" onClick={openForgot} className="text-sm font-semibold text-blue-950 hover:underline">
                   Forgot password?
                 </button>
               </div>
@@ -238,6 +303,151 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
+
+      {/* ── Forgot Password Modal ────────────────────────────────────────── */}
+      {forgotStep !== 'closed' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 relative">
+
+            {/* Close */}
+            <button
+              onClick={closeForgot}
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+
+            {/* Step indicator */}
+            <div className="flex items-center gap-2 mb-6">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-colors
+                ${forgotStep === 'email' ? 'bg-blue-950 text-white' : 'bg-blue-100 text-blue-950'}`}>
+                1
+              </div>
+              <div className={`flex-1 h-0.5 rounded ${forgotStep === 'otp' ? 'bg-blue-950' : 'bg-gray-200'}`} />
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-colors
+                ${forgotStep === 'otp' ? 'bg-blue-950 text-white' : 'bg-gray-100 text-gray-400'}`}>
+                2
+              </div>
+            </div>
+
+            {forgotStep === 'email' && (
+              <>
+                <h2 className="text-2xl font-black text-blue-950 mb-1">Forgot Password</h2>
+                <p className="text-gray-500 text-sm mb-6">Enter your account email and we'll send a 6-digit reset code.</p>
+
+                {forgotError && (
+                  <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">{forgotError}</div>
+                )}
+
+                <form onSubmit={handleForgotSend} className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-blue-950 mb-2">Email Address</label>
+                    <input
+                      type="email"
+                      required
+                      value={forgotEmail}
+                      onChange={e => setForgotEmail(e.target.value)}
+                      placeholder="your@email.com"
+                      className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={forgotLoading}
+                    className="w-full py-3 bg-blue-950 text-white font-bold rounded-xl hover:bg-blue-900 transition-colors disabled:opacity-50"
+                  >
+                    {forgotLoading ? 'Sending...' : 'Send Reset Code'}
+                  </button>
+                </form>
+              </>
+            )}
+
+            {forgotStep === 'otp' && (
+              <>
+                <h2 className="text-2xl font-black text-blue-950 mb-1">Reset Password</h2>
+                <p className="text-gray-500 text-sm mb-6">
+                  Enter the 6-digit code sent to <span className="font-semibold text-blue-950">{forgotEmailHint || forgotEmail}</span> and choose a new password.
+                </p>
+
+                {forgotError && (
+                  <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">{forgotError}</div>
+                )}
+                {forgotSuccess && (
+                  <div className="mb-4 p-3 bg-green-50 border border-green-200 text-green-700 rounded-xl text-sm font-semibold">{forgotSuccess}</div>
+                )}
+
+                {!forgotSuccess && (
+                  <form onSubmit={handleForgotVerify} className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-blue-950 mb-2">6-Digit Code</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        value={forgotOtp}
+                        onChange={e => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="000000"
+                        className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 text-center text-2xl font-bold tracking-[0.5em] placeholder-blue-800/30 focus:border-blue-950 focus:bg-white transition-all outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-blue-950 mb-2">New Password</label>
+                      <div className="relative">
+                        <input
+                          type={forgotShowPw ? 'text' : 'password'}
+                          required
+                          value={forgotNewPw}
+                          onChange={e => setForgotNewPw(e.target.value)}
+                          placeholder="Min. 8 characters"
+                          className="w-full pl-4 pr-12 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none"
+                        />
+                        <button type="button" onClick={() => setForgotShowPw(p => !p)}
+                          className="absolute inset-y-0 right-0 pr-4 flex items-center text-blue-800/40 hover:text-blue-950 transition-colors">
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            {forgotShowPw
+                              ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                              : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            }
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-blue-950 mb-2">Confirm New Password</label>
+                      <input
+                        type={forgotShowPw ? 'text' : 'password'}
+                        required
+                        value={forgotConfirmPw}
+                        onChange={e => setForgotConfirmPw(e.target.value)}
+                        placeholder="Repeat password"
+                        className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white transition-all outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={forgotLoading}
+                      className="w-full py-3 bg-blue-950 text-white font-bold rounded-xl hover:bg-blue-900 transition-colors disabled:opacity-50"
+                    >
+                      {forgotLoading ? 'Resetting...' : 'Reset Password'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setForgotStep('email'); setForgotError(''); }}
+                      className="w-full text-sm text-blue-800/60 hover:text-blue-950 transition-colors"
+                    >
+                      Back — resend code
+                    </button>
+                  </form>
+                )}
+              </>
+            )}
+
+          </div>
+        </div>
+      )}
     </div>
   );
 }

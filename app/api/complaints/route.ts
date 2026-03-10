@@ -5,6 +5,7 @@ import Fine from '@/models/Fine';
 import User from '@/models/User';
 import AuditLog from '@/models/AuditLog';
 import { verifyToken } from '@/lib/auth';
+import { sanitizeStr, validateText } from '@/lib/validate';
 import mongoose from 'mongoose';
 
 // GET /api/complaints — list complaints with filtering and pagination
@@ -168,21 +169,19 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const {
-      against_officer_id,
-      fine_id,
-      vault_id,
-      complaint_type,
-      subject,
-      description,
-      priority,
-      supporting_evidence,
-    } = body;
+    const against_officer_id = body.against_officer_id;
+    const fine_id            = body.fine_id;
+    const vault_id           = body.vault_id;
+    const complaint_type     = sanitizeStr(body.complaint_type ?? '');
+    const subject            = sanitizeStr(body.subject ?? '');
+    const description        = sanitizeStr(body.description ?? '');
+    const priority           = sanitizeStr(body.priority ?? '');
+    const supporting_evidence: string[] = Array.isArray(body.supporting_evidence) ? body.supporting_evidence.slice(0, 10) : [];
 
     // Validation: required fields
     if (!complaint_type || !subject || !description) {
       return NextResponse.json(
-        { success: false, message: 'complaint_type, subject, and description are required' },
+        { success: false, message: 'complaint_type, subject, and description are required.' },
         { status: 400 }
       );
     }
@@ -191,18 +190,27 @@ export async function POST(request: NextRequest) {
     const validTypes = ['misconduct', 'wrongful_fine', 'evidence_tampering', 'procedural_violation', 'corruption', 'other'];
     if (!validTypes.includes(complaint_type)) {
       return NextResponse.json(
-        { success: false, message: `Invalid complaint_type. Must be one of: ${validTypes.join(', ')}` },
+        { success: false, message: `Invalid complaint type. Must be one of: ${validTypes.join(', ')}` },
         { status: 400 }
       );
     }
 
-    // Validate description length
-    if (description.length < 50) {
+    // Validate priority enum if provided
+    const validPriorities = ['low', 'medium', 'high', 'critical'];
+    if (priority && !validPriorities.includes(priority)) {
       return NextResponse.json(
-        { success: false, message: 'Description must be at least 50 characters' },
+        { success: false, message: `Invalid priority. Must be one of: ${validPriorities.join(', ')}` },
         { status: 400 }
       );
     }
+
+    // Validate subject length
+    const subjectErr = validateText(subject, 'Subject', { min: 5, max: 200 });
+    if (subjectErr) return NextResponse.json({ success: false, message: subjectErr }, { status: 400 });
+
+    // Validate description length
+    const descErr = validateText(description, 'Description', { min: 50, max: 5000 });
+    if (descErr) return NextResponse.json({ success: false, message: descErr }, { status: 400 });
 
     // Validation: cannot file against self
     if (against_officer_id) {

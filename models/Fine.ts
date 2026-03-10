@@ -13,6 +13,7 @@ export interface IFine extends Document {
   longitude?: string;
   location_address?: string;
   description?: string;
+  licence_no?: string;
   officer_id: mongoose.Types.ObjectId;
   status: 'issued' | 'pending' | 'paid' | 'appealed' | 'cancelled';
   recorded_at: Date;
@@ -31,21 +32,32 @@ const FineSchema = new Schema<IFine>(
   {
     nic: {
       type: String,
-      required: true,
+      required: [true, 'NIC is required'],
+      trim: true,
+      uppercase: true,
+      maxlength: [12, 'NIC must not exceed 12 characters'],
       index: true,
     },
     driver_name: {
       type: String,
-      required: true,
+      required: [true, 'Driver name is required'],
+      trim: true,
+      minlength: [2, 'Driver name must be at least 2 characters'],
+      maxlength: [100, 'Driver name must not exceed 100 characters'],
     },
     phone: {
       type: String,
-      required: true,
+      required: [true, 'Phone number is required'],
+      trim: true,
+      maxlength: [20, 'Phone number must not exceed 20 characters'],
     },
     vehicle_number: {
       type: String,
-      required: true,
+      required: [true, 'Vehicle number is required'],
+      trim: true,
       uppercase: true,
+      minlength: [4, 'Vehicle number is too short'],
+      maxlength: [15, 'Vehicle number must not exceed 15 characters'],
       index: true,
     },
     violation_id: {
@@ -65,23 +77,35 @@ const FineSchema = new Schema<IFine>(
     },
     fine_amount: {
       type: Number,
-      required: true,
+      required: [true, 'Fine amount is required'],
+      min: [1, 'Fine amount must be at least 1'],
+      max: [10000000, 'Fine amount must not exceed 10,000,000'],
     },
     latitude: {
       type: String,
       default: undefined,
+      maxlength: [20, 'Latitude value is invalid'],
     },
     longitude: {
       type: String,
       default: undefined,
+      maxlength: [20, 'Longitude value is invalid'],
     },
     location_address: {
       type: String,
       default: undefined,
+      maxlength: [300, 'Location address must not exceed 300 characters'],
     },
     description: {
       type: String,
       default: undefined,
+      maxlength: [1000, 'Description must not exceed 1000 characters'],
+    },
+    licence_no: {
+      type: String,
+      default: undefined,
+      trim: true,
+      maxlength: [30, 'Licence number must not exceed 30 characters'],
     },
     officer_id: {
       type: Schema.Types.ObjectId,
