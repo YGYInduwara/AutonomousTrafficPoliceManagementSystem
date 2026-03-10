@@ -1,70 +1,60 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Fine from '@/models/Fine';
+import EmergencyAlert from '@/models/EmergencyAlert';
 import User from '@/models/User';
 import DutyAssignment from '@/models/DutyAssignment';
+import Notification from '@/models/Notification';
 import { verifyToken } from '@/lib/auth';
 
-interface Point {
-  lat: number;
-  lng: number;
-}
+// ── Geometry helpers ────────────────────────────────────────────────────────
+interface GeoPoint { lat: number; lng: number }
 
-// Haversine distance in km
-function haversine(a: Point, b: Point): number {
+function haversineKm(a: GeoPoint, b: GeoPoint): number {
   const R = 6371;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
   const dLng = ((b.lng - a.lng) * Math.PI) / 180;
-  const aa =
+  const h =
     Math.sin(dLat / 2) ** 2 +
     Math.cos((a.lat * Math.PI) / 180) *
       Math.cos((b.lat * Math.PI) / 180) *
       Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(aa), Math.sqrt(1 - aa));
+  return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-// K-Means++ initialisation + Lloyd's iterations
+// ── K-Means++ ───────────────────────────────────────────────────────────────
 function kMeans(
-  points: Point[],
+  points: GeoPoint[],
   k: number,
-  maxIter = 150
-): { assignments: number[]; centroids: Point[] } {
+  maxIter = 200
+): { assignments: number[]; centroids: GeoPoint[] } {
   k = Math.min(k, points.length);
+  if (k === 0) return { assignments: [], centroids: [] };
 
-  // K-Means++ seed selection
-  const centroids: Point[] = [points[Math.floor(Math.random() * points.length)]];
+  // K-Means++ initialisation
+  const centroids: GeoPoint[] = [{ ...points[Math.floor(Math.random() * points.length)] }];
   while (centroids.length < k) {
-    const dists = points.map((p) =>
-      Math.min(...centroids.map((c) => haversine(p, c)))
-    );
+    const dists = points.map(p => Math.min(...centroids.map(c => haversineKm(p, c))));
     const total = dists.reduce((s, d) => s + d * d, 0);
     let r = Math.random() * total;
+    let pushed = false;
     for (let i = 0; i < points.length; i++) {
       r -= dists[i] * dists[i];
-      if (r <= 0) {
-        centroids.push({ ...points[i] });
-        break;
-      }
+      if (r <= 0) { centroids.push({ ...points[i] }); pushed = true; break; }
     }
-    if (centroids.length < k) centroids.push({ ...points[points.length - 1] });
+    if (!pushed) centroids.push({ ...points[points.length - 1] });
   }
 
   let assignments = new Array(points.length).fill(0);
-
   for (let iter = 0; iter < maxIter; iter++) {
-    const newAssignments = points.map((p) => {
-      let minDist = Infinity;
-      let minIdx = 0;
-      centroids.forEach((c, i) => {
-        const d = haversine(p, c);
-        if (d < minDist) { minDist = d; minIdx = i; }
-      });
-      return minIdx;
+    const next = points.map(p => {
+      let minD = Infinity, minI = 0;
+      centroids.forEach((c, i) => { const d = haversineKm(p, c); if (d < minD) { minD = d; minI = i; } });
+      return minI;
     });
-    const converged = newAssignments.every((a, i) => a === assignments[i]);
-    assignments = newAssignments;
+    const converged = next.every((a, i) => a === assignments[i]);
+    assignments = next;
     if (converged) break;
-
     for (let i = 0; i < k; i++) {
       const pts = points.filter((_, j) => assignments[j] === i);
       if (pts.length > 0) {
@@ -75,27 +65,40 @@ function kMeans(
       }
     }
   }
-
   return { assignments, centroids };
 }
 
-/**
- * POST /api/admin/duty-assignments/smart-assign
- *
- * Body (all optional, with defaults):
- *   k               number  — number of patrol zones / clusters (default: 3)
- *   days            number  — how many days of fine history to analyse (default: 90)
- *   peak_hours_count number — how many top-traffic hours to consider (default: 3)
- *   duty_duration_h  number — how many hours each duty shift lasts (default: 2)
- *
- * Algorithm:
- *  1. Fetch real Fine records with valid lat/lng.
- *  2. Group by hour-of-day → find peak hours (most fines).
- *  3. Time-validate: keep only peak hours still in the FUTURE today.
- *  4. Run K-Means++ on fines from those peak hours → find hotspot centroids.
- *  5. For each centroid assign a Buddy Pair (2 officers) and save DutyAssignment.
- *  6. Return the created assignments.
- */
+// ── Overlap check ────────────────────────────────────────────────────────────
+function overlaps(s1: Date, e1: Date, s2: Date, e2: Date) { return s1 < e2 && s2 < e1; }
+
+// ── SMS helper (calls send.lk directly) ─────────────────────────────────────
+async function sendSMSDirect(phone: string, message: string) {
+  const apiToken = process.env.SEND_LK_API_TOKEN;
+  const senderId = process.env.SEND_LK_SENDER_ID;
+  if (!apiToken || !senderId) return { success: false, reason: 'missing_env' };
+
+  let recipient = phone.replace(/\s|-/g, '');
+  if (recipient.startsWith('0')) recipient = '94' + recipient.slice(1);
+  else if (!recipient.startsWith('94')) recipient = '94' + recipient;
+
+  try {
+    const res = await fetch('https://sms.send.lk/api/v3/sms/send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ recipient, sender_id: senderId, message }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { success: data?.status === 'success', data };
+  } catch (e: any) {
+    return { success: false, reason: e.message };
+  }
+}
+
+// ── Main handler ─────────────────────────────────────────────────────────────
 export async function POST(req: NextRequest) {
   try {
     const token = req.headers.get('authorization')?.replace('Bearer ', '');
@@ -106,197 +109,331 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const k                = Math.max(1, Math.min(20, Number(body.k)                ?? 3));
-    const days             = Math.max(1, Math.min(365, Number(body.days)             ?? 90));
-    const peakHoursCount   = Math.max(1, Math.min(12, Number(body.peak_hours_count)  ?? 3));
-    const dutyDurationHours = Math.max(1, Math.min(12, Number(body.duty_duration_h)   ?? 2));
-
     await connectDB();
 
-    // ── 1. Fetch ONLY real fine records with valid coordinates ────────────────
+    const body = await req.json().catch(() => ({}));
+    const k                 = Math.max(1, Math.min(15, Number(body.k)                  || 5));
+    const days              = Math.max(7, Math.min(365, Number(body.days)               || 90));
+    const sessionDurationH  = Math.max(1, Math.min(4,  Number(body.session_duration_h)  || 2));
+    const MAX_SESSIONS      = 3;   // per officer per day
+    const OFFICERS_PER_SESSION = 2;
+
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-    const fines = await Fine.find({
-      is_deleted: { $ne: true },
-      latitude:   { $exists: true, $nin: ['', null] },
-      longitude:  { $exists: true, $nin: ['', null] },
-      recorded_at: { $gte: since },
-    })
-      .select('latitude longitude createdAt')
-      .lean();
+    // ── Step 1: Collect incident data ─────────────────────────────────────────
+    const [fines, sosAlerts] = await Promise.all([
+      Fine.find({
+        is_deleted: { $ne: true },
+        latitude:  { $exists: true, $nin: ['', null] },
+        longitude: { $exists: true, $nin: ['', null] },
+        createdAt: { $gte: since },
+      }).select('latitude longitude createdAt').lean(),
+      EmergencyAlert.find({ createdAt: { $gte: since } })
+        .select('latitude longitude createdAt').lean(),
+    ]);
 
-    if (fines.length === 0) {
-      return NextResponse.json({
-        success: false,
-        message: 'No fine records with valid coordinates found for the selected period.',
-      });
+    if (fines.length === 0 && sosAlerts.length === 0) {
+      return NextResponse.json({ success: false, message: 'No incident data found in the selected period.' });
     }
 
-    // ── 2. Parse & group fines by hour-of-day (0–23) ─────────────────────────
-    type FinePoint = { lat: number; lng: number };
-    const hourBuckets = new Map<number, FinePoint[]>();
+    // ── Step 2: Build geo+time incident points ────────────────────────────────
+    interface IncidentPoint { lat: number; lng: number; hour: number; weight: number; source: 'fine' | 'sos' }
+    const allPoints: IncidentPoint[] = [];
 
     for (const f of fines) {
       const lat = parseFloat(f.latitude as string);
       const lng = parseFloat(f.longitude as string);
-      if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) continue;
-
-      const hour = new Date(f.createdAt).getHours(); // local server hour
-      if (!hourBuckets.has(hour)) hourBuckets.set(hour, []);
-      hourBuckets.get(hour)!.push({ lat, lng });
+      if (isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+      allPoints.push({ lat, lng, hour: new Date(f.createdAt).getHours(), weight: 1, source: 'fine' });
+    }
+    for (const s of sosAlerts) {
+      const lat = Number(s.latitude);
+      const lng = Number(s.longitude);
+      if (isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+      allPoints.push({ lat, lng, hour: new Date(s.createdAt).getHours(), weight: 2, source: 'sos' });
     }
 
-    if (hourBuckets.size === 0) {
+    if (allPoints.length === 0) {
+      return NextResponse.json({ success: false, message: 'No valid geographic coordinates found in incident records.' });
+    }
+
+    // ── Step 3: K-Means clustering ────────────────────────────────────────────
+    const effectiveK = Math.min(k, allPoints.length);
+    const { assignments, centroids } = kMeans(
+      allPoints.map(p => ({ lat: p.lat, lng: p.lng })),
+      effectiveK
+    );
+
+    interface ClusterInfo {
+      centroid: GeoPoint;
+      points: IncidentPoint[];
+      peakHours: number[];   // top-3 hours by weighted count
+      riskScore: number;
+      finesCount: number;
+      sosCount: number;
+    }
+
+    const clusters: ClusterInfo[] = centroids.map((centroid, ci) => {
+      const pts = allPoints.filter((_, j) => assignments[j] === ci);
+      const hourMap = new Map<number, number>();
+      for (const p of pts) hourMap.set(p.hour, (hourMap.get(p.hour) || 0) + p.weight);
+      const peakHours = Array.from(hourMap.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, MAX_SESSIONS)
+        .map(([h]) => h);
+      const finesCount = pts.filter(p => p.source === 'fine').length;
+      const sosCount   = pts.filter(p => p.source === 'sos').length;
+      return { centroid, points: pts, peakHours, riskScore: finesCount + sosCount * 2, finesCount, sosCount };
+    });
+
+    // Sort by risk descending
+    clusters.sort((a, b) => b.riskScore - a.riskScore);
+
+    // ── Step 4: Generate patrol sessions (for TOMORROW) ───────────────────────
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(0, 0, 0, 0);
+
+    interface PatrolSession {
+      clusterIdx: number;
+      centroid: GeoPoint;
+      startTime: Date;
+      endTime: Date;
+      riskScore: number;
+      finesCount: number;
+      sosCount: number;
+      peakHour: number;
+      locationLabel: string;
+    }
+
+    const sessions: PatrolSession[] = [];
+    clusters.forEach((cluster, ci) => {
+      cluster.peakHours.forEach(hour => {
+        const startTime = new Date(tomorrow);
+        startTime.setHours(hour, 0, 0, 0);
+        const endTime = new Date(startTime.getTime() + sessionDurationH * 3_600_000);
+        sessions.push({
+          clusterIdx: ci,
+          centroid: cluster.centroid,
+          startTime,
+          endTime,
+          riskScore: cluster.riskScore,
+          finesCount: cluster.finesCount,
+          sosCount: cluster.sosCount,
+          peakHour: hour,
+          locationLabel: `Zone ${ci + 1} — Lat ${cluster.centroid.lat.toFixed(5)}, Lng ${cluster.centroid.lng.toFixed(5)}`,
+        });
+      });
+    });
+    sessions.sort((a, b) => b.riskScore - a.riskScore);
+
+    // ── Step 5: Fetch officers ────────────────────────────────────────────────
+    const officerDocs = (await User.find({ role: 'police' })
+      .select('_id name phone').lean() as unknown) as { _id: any; name: string; phone?: string }[];
+
+    if (officerDocs.length < OFFICERS_PER_SESSION) {
       return NextResponse.json({
         success: false,
-        message: 'No valid coordinates found in fine records.',
+        message: `At least ${OFFICERS_PER_SESSION} police officers are required to create buddy assignments.`,
       });
     }
 
-    // ── 3. Find peak hours ────────────────────────────────────────────────────
-    const sortedHours = Array.from(hourBuckets.entries())
-      .sort((a, b) => b[1].length - a[1].length)
-      .slice(0, peakHoursCount);
+    // ── Step 6: Assign buddy pairs with constraints ───────────────────────────
+    // Track per-officer schedule for next day
+    const officerSchedule   = new Map<string, { startTime: Date; endTime: Date }[]>();
+    const officerSessionCount = new Map<string, number>();
+    for (const o of officerDocs) {
+      const id = o._id.toString();
+      officerSchedule.set(id, []);
+      officerSessionCount.set(id, 0);
+    }
 
-    // ── 4. Keep only FUTURE peak hours (strictly after current hour) ──────────
-    const currentHour = new Date().getHours();
-    const futureHours = sortedHours.filter(([hour]) => hour > currentHour);
+    interface AssignedSession extends PatrolSession {
+      officer1: (typeof officerDocs)[0];
+      officer2: (typeof officerDocs)[0];
+    }
 
-    if (futureHours.length === 0) {
-      return NextResponse.json({
-        success: false,
-        message:
-          `All top-${peakHoursCount} peak hours ` +
-          `(${sortedHours.map(([h]) => `${h}:00`).join(', ')}) ` +
-          `have already passed today. No assignments were created.`,
-        peak_hours_analysed: sortedHours.map(([h, pts]) => ({
-          hour: h,
-          label: `${h}:00`,
-          fine_count: pts.length,
-          status: h > currentHour ? 'future' : 'past',
-        })),
+    const assignedSessions: AssignedSession[] = [];
+
+    for (const session of sessions) {
+      const available = officerDocs.filter(o => {
+        const id = o._id.toString();
+        if ((officerSessionCount.get(id) || 0) >= MAX_SESSIONS) return false;
+        return !(officerSchedule.get(id) || []).some(s =>
+          overlaps(s.startTime, s.endTime, session.startTime, session.endTime)
+        );
       });
-    }
 
-    // ── 5. Collect all fine points from future peak hours ─────────────────────
-    const peakPoints: Point[] = [];
-    for (const [, pts] of futureHours) {
-      peakPoints.push(...pts);
-    }
+      if (available.length < OFFICERS_PER_SESSION) continue;
 
-    // ── 6. K-Means++ on peak-hour fine locations ──────────────────────────────
-    const effectiveK = Math.min(k, peakPoints.length);
-    const { assignments: clusterAssignments, centroids } = kMeans(peakPoints, effectiveK);
-
-    const clusterPoints: Point[][] = Array.from({ length: effectiveK }, () => []);
-    clusterAssignments.forEach((ci, i) => clusterPoints[ci].push(peakPoints[i]));
-
-    // ── 7. Fetch all police officers ──────────────────────────────────────────
-    const officers = await User.find({ role: 'police' })
-      .select('_id name phone')
-      .lean();
-
-    if (officers.length === 0) {
-      return NextResponse.json({ success: false, message: 'No police officers found in the system.' });
-    }
-
-    // ── 8. Build officer pool — track assignments to avoid double-assigning ───
-    // We want to pick 2 (buddy pair) per cluster, rotating through officers pool.
-    // Officers are ranked by proximity to each cluster centroid.
-    const officerPool = officers.map((o) => ({
-      _id: o._id,
-      name: o.name,
-      phone: (o as any).phone || '',
-      assigned: false,
-    }));
-
-    const savedAssignments: object[] = [];
-
-    for (let i = 0; i < centroids.length; i++) {
-      const center = centroids[i];
-      const pts    = clusterPoints[i];
-      if (pts.length === 0) continue;
-
-      const fineCount = pts.length;
-      const isHighRisk = fineCount > 5;
-
-      // Target duty time: use the top future peak hour for this assignment
-      const targetHour = futureHours[0][0];
-      const today = new Date();
-      const dutyStart = new Date(
-        today.getFullYear(), today.getMonth(), today.getDate(),
-        targetHour, 0, 0, 0
+      // Pick officers with fewest current sessions first
+      available.sort((a, b) =>
+        (officerSessionCount.get(a._id.toString()) || 0) -
+        (officerSessionCount.get(b._id.toString()) || 0)
       );
-      const dutyEnd = new Date(dutyStart.getTime() + dutyDurationHours * 3600_000);
 
-      const locationLabel = `Hotspot Zone ${i + 1} — ${center.lat.toFixed(5)}°N, ${center.lng.toFixed(5)}°E`;
+      const officer1 = available[0];
+      const officer2 = available[1];
 
-      // Rank unassigned officers by distance to this centroid
-      const available = officerPool
-        .filter((o) => !o.assigned)
-        .map((o) => ({ ...o }));
-
-      // Pick 2 for buddy pair
-      const buddyPair = available.slice(0, 2);
-
-      if (buddyPair.length === 0) {
-        // All officers already assigned — fall back to reusing pool (no strict constraint)
-        const fallback = officerPool.slice(0, 2);
-        buddyPair.push(...fallback);
+      for (const o of [officer1, officer2]) {
+        const id = o._id.toString();
+        officerSchedule.get(id)!.push({ startTime: session.startTime, endTime: session.endTime });
+        officerSessionCount.set(id, (officerSessionCount.get(id) || 0) + 1);
       }
 
-      for (const officer of buddyPair) {
-        // Mark as assigned
-        const poolEntry = officerPool.find((o) => o._id.toString() === officer._id.toString());
-        if (poolEntry) poolEntry.assigned = true;
+      assignedSessions.push({ ...session, officer1, officer2 });
+    }
 
-        const doc = new DutyAssignment({
-          officer_id:     officer._id,
-          officer_name:   officer.name,
-          officer_phone:  officer.phone,
-          duty_location:  locationLabel,
-          latitude:       String(Math.round(center.lat * 1e6) / 1e6),
-          longitude:      String(Math.round(center.lng * 1e6) / 1e6),
-          duty_start_time: dutyStart,
-          duty_end_time:   dutyEnd,
+    if (assignedSessions.length === 0) {
+      return NextResponse.json({
+        success: false,
+        message: 'Could not create any duty assignments. Check officer count and session constraints.',
+        debug: {
+          total_sessions_attempted: sessions.length,
+          total_officers: officerDocs.length,
+          total_clusters: clusters.length,
+        },
+      });
+    }
+
+    // ── Step 7: Save DutyAssignment records ───────────────────────────────────
+    const savedIds: string[] = [];
+    const sessionResults = [];
+
+    for (const session of assignedSessions) {
+      const { officer1, officer2 } = session;
+      const isHighRisk = session.sosCount > 0 || session.riskScore > 5;
+
+      const [doc1, doc2] = await Promise.all([
+        new DutyAssignment({
+          officer_id:          officer1._id,
+          officer_name:        officer1.name,
+          officer_phone:       (officer1 as any).phone || '',
+          buddy_officer_id:    officer2._id,
+          buddy_officer_name:  officer2.name,
+          buddy_officer_phone: (officer2 as any).phone || '',
+          duty_location:   session.locationLabel,
+          latitude:        session.centroid.lat.toFixed(6),
+          longitude:       session.centroid.lng.toFixed(6),
+          duty_start_time: session.startTime,
+          duty_end_time:   session.endTime,
           high_risk_area:  isHighRisk,
-          fines_in_area:   fineCount,
-          sms_sent:        false,
-        });
-
-        const saved = await doc.save();
-
-        savedAssignments.push({
-          _id:            saved._id,
-          officer_name:   officer.name,
-          officer_phone:  officer.phone,
-          duty_location:  locationLabel,
-          latitude:       center.lat,
-          longitude:      center.lng,
-          duty_start_time: dutyStart,
-          duty_end_time:   dutyEnd,
+          fines_in_area:   session.finesCount,
+          sos_in_area:     session.sosCount,
+          session_number:  (officerSchedule.get(officer1._id.toString()) || []).length,
+          sms_sent: false,
+        }).save(),
+        new DutyAssignment({
+          officer_id:          officer2._id,
+          officer_name:        officer2.name,
+          officer_phone:       (officer2 as any).phone || '',
+          buddy_officer_id:    officer1._id,
+          buddy_officer_name:  officer1.name,
+          buddy_officer_phone: (officer1 as any).phone || '',
+          duty_location:   session.locationLabel,
+          latitude:        session.centroid.lat.toFixed(6),
+          longitude:       session.centroid.lng.toFixed(6),
+          duty_start_time: session.startTime,
+          duty_end_time:   session.endTime,
           high_risk_area:  isHighRisk,
-          fines_in_area:   fineCount,
+          fines_in_area:   session.finesCount,
+          sos_in_area:     session.sosCount,
+          session_number:  (officerSchedule.get(officer2._id.toString()) || []).length,
+          sms_sent: false,
+        }).save(),
+      ]);
+
+      savedIds.push(doc1._id.toString(), doc2._id.toString());
+      sessionResults.push({
+        location: session.locationLabel,
+        latitude: session.centroid.lat,
+        longitude: session.centroid.lng,
+        start_time: session.startTime,
+        end_time: session.endTime,
+        officer1: { id: officer1._id, name: officer1.name, phone: (officer1 as any).phone },
+        officer2: { id: officer2._id, name: officer2.name, phone: (officer2 as any).phone },
+        risk_score: session.riskScore,
+        fines_count: session.finesCount,
+        sos_count: session.sosCount,
+        high_risk: isHighRisk,
+      });
+    }
+
+    // ── Step 8: Notifications ─────────────────────────────────────────────────
+    const notifDocs = [];
+    for (const session of assignedSessions) {
+      const dateStr  = session.startTime.toLocaleDateString('en-LK', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const startStr = session.startTime.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' });
+      const endStr   = session.endTime.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' });
+
+      for (const [officer, buddy] of [[session.officer1, session.officer2], [session.officer2, session.officer1]] as const) {
+        notifDocs.push({
+          user_id: officer._id,
+          type: 'duty_assigned',
+          title: 'Patrol Duty Assigned',
+          body: `Patrol duty assigned at ${session.locationLabel} on ${dateStr}, ${startStr}–${endStr}. Your partner: ${buddy.name}.`,
+          is_read: false,
         });
       }
     }
+    if (notifDocs.length > 0) {
+      await Notification.insertMany(notifDocs).catch(e => console.error('[smart-assign] notifications error:', e));
+    }
 
+    // ── Step 9: SMS ───────────────────────────────────────────────────────────
+    const smsResults: { officer: string; success: boolean }[] = [];
+
+    const smsPromises = assignedSessions.flatMap(session => {
+      const dateStr  = session.startTime.toLocaleDateString('en-LK', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      const startStr = session.startTime.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' });
+      const endStr   = session.endTime.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' });
+      const riskTag  = session.sosCount > 0 || session.riskScore > 5 ? 'HIGH RISK' : 'NORMAL';
+
+      return [session.officer1, session.officer2].map(async (officer, idx) => {
+        const buddy = idx === 0 ? session.officer2 : session.officer1;
+        const phone = (officer as any).phone;
+        if (!phone) return;
+
+        const msg =
+          `ATPMS PATROL DUTY\n` +
+          `Date: ${dateStr}\n` +
+          `Time: ${startStr} - ${endStr}\n` +
+          `Zone: ${session.locationLabel}\n` +
+          `Partner: ${buddy.name} | ${(buddy as any).phone || 'N/A'}\n` +
+          `Risk: ${riskTag}\n` +
+          `Please report on time. Stay safe.`;
+
+        const result = await sendSMSDirect(phone, msg);
+        smsResults.push({ officer: officer.name, success: result.success });
+      });
+    });
+
+    await Promise.allSettled(smsPromises);
+
+    // Mark SMS sent
+    await DutyAssignment.updateMany(
+      { _id: { $in: savedIds } },
+      { sms_sent: true, sms_sent_at: new Date(), notification_sent: true }
+    ).catch(() => {});
+
+    // ── Response ─────────────────────────────────────────────────────────────
     return NextResponse.json({
       success: true,
-      assignments_created: savedAssignments.length,
-      assignments: savedAssignments,
+      assignments_created: savedIds.length,
+      sessions_created:    assignedSessions.length,
+      sessions:            sessionResults,
       algorithm_summary: {
-        total_fines_analysed: peakPoints.length,
-        clusters_identified:  centroids.length,
-        peak_hours_used: futureHours.map(([h, pts]) => ({
-          hour: h,
-          label: `${h}:00 – ${h + 1}:00`,
-          fine_count: pts.length,
-        })),
-        current_hour: currentHour,
+        fines_analysed: fines.length,
+        sos_analysed:   sosAlerts.length,
+        total_incidents: allPoints.length,
+        clusters_found:  clusters.length,
+        sessions_generated: sessions.length,
+        sessions_assigned:  assignedSessions.length,
+        patrol_date:     tomorrow.toDateString(),
         days_of_history: days,
+        officers_available: officerDocs.length,
       },
+      sms_results: smsResults,
     });
   } catch (error: any) {
     console.error('[smart-assign] error:', error);

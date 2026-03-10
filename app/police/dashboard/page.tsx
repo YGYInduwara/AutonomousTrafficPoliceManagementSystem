@@ -3,7 +3,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { POLICE_STATIONS } from '@/lib/policeStations';
+
+const OfficerDutyMap = dynamic(() => import('@/components/OfficerDutyMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="h-64 bg-gray-100 rounded-xl animate-pulse flex items-center justify-center text-gray-500 text-xs">
+      Loading map…
+    </div>
+  ),
+});
 
 const FINE_STATUS_CFG: Record<string, { label: string; cls: string; dot: string }> = {
   pending:  { label: 'Pending',  cls: 'bg-yellow-100 text-yellow-800', dot: 'bg-yellow-500' },
@@ -22,7 +32,7 @@ function FineBadge({ status }: { status: string }) {
   );
 }
 
-type Tab = 'overview' | 'add_fine' | 'records' | 'verify' | 'disputes' | 'payments' | 'performance' | 'profile';
+type Tab = 'overview' | 'add_fine' | 'records' | 'verify' | 'disputes' | 'payments' | 'performance' | 'my_duty' | 'profile';
 
 const VIOLATIONS = [
   { id: 'speeding', name: 'Speeding', amount: 5000 },
@@ -102,6 +112,14 @@ export default function PoliceDashboard() {
 
   // Emergency SOS
   const [sosAlerts, setSosAlerts] = useState<any[]>([]);
+
+  // My Patrol Duties
+  const [duties, setDuties]               = useState<any[]>([]);
+  const [archivedDuties, setArchivedDuties] = useState<any[]>([]);
+  const [dutiesLoading, setDutiesLoading] = useState(false);
+  const [dutiesError, setDutiesError]     = useState('');
+  const [expandedDutyMap, setExpandedDutyMap] = useState<string | null>(null);
+  const [showDutyArchive, setShowDutyArchive] = useState(false);
   const [sosAttendLoading, setSosAttendLoading] = useState('');
   const [sosResolveLoading, setSosResolveLoading] = useState('');
 
@@ -213,6 +231,15 @@ export default function PoliceDashboard() {
     if (tab === 'overview' || tab === 'performance') fetchOverview();
     if (tab === 'records' || tab === 'disputes') { fetchFines(); fetchVaults(); }
     if (tab === 'payments') fetchPayments();
+    if (tab === 'my_duty') {
+      setDutiesLoading(true);
+      setDutiesError('');
+      fetch('/api/police/my-duties', { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.json())
+        .then(d => { if (d.success) { setDuties(d.duties || []); setArchivedDuties(d.archived || []); } else setDutiesError(d.error || 'Failed to load.'); })
+        .catch(() => setDutiesError('Network error.'))
+        .finally(() => setDutiesLoading(false));
+    }
   }, [tab, token, userId, fetchOverview, fetchFines, fetchVaults, fetchPayments]);
 
   // Poll for SOS alerts for this officer's station every 12 seconds
@@ -698,6 +725,7 @@ export default function PoliceDashboard() {
     { id: 'disputes', label: 'Disputes', icon: 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z' },
     { id: 'payments', label: 'Payment Approvals', icon: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z' },
     { id: 'performance', label: 'Performance', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
+    { id: 'my_duty', label: 'My Patrol Duty', icon: 'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7' },
     { id: 'profile', label: 'Profile', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' },
   ];
 
@@ -744,6 +772,10 @@ export default function PoliceDashboard() {
               {item.id === 'overview' && sosAlerts.length > 0 && (
                 <span className="ml-auto flex items-center justify-center w-5 h-5 text-xs font-bold bg-red-500 text-white rounded-full animate-pulse">{sosAlerts.length}</span>
               )}
+              {item.id === 'my_duty' && duties.length > 0 && (() => {
+                const uniqueCount = new Set(duties.map((d: any) => `${d.duty_location}|${d.duty_start_time}|${d.duty_end_time}`)).size;
+                return <span className="ml-auto flex items-center justify-center w-5 h-5 text-xs font-bold bg-blue-500 text-white rounded-full">{uniqueCount}</span>;
+              })()}
               {item.id === 'disputes' && disputedFines.length > 0 && (
                 <span className="ml-auto flex items-center justify-center w-5 h-5 text-xs font-bold bg-red-500 text-white rounded-full">{disputedFines.length}</span>
               )}
@@ -1635,6 +1667,340 @@ export default function PoliceDashboard() {
           )}
 
           {/* PROFILE TAB */}
+          {/* MY PATROL DUTY TAB */}
+          {tab === 'my_duty' && (() => {
+            // Deduplicate: same location + start_time + end_time = same patrol session
+            const _seenKeys = new Set<string>();
+            const uniqueDuties = duties.filter((d: any) => {
+              const k = `${d.duty_location}|${d.duty_start_time}|${d.duty_end_time}`;
+              if (_seenKeys.has(k)) return false;
+              _seenKeys.add(k);
+              return true;
+            });
+            const dutyHighRiskCount  = uniqueDuties.filter((d: any) => d.high_risk_area).length;
+            const dutyWithBuddyCount = uniqueDuties.filter((d: any) => d.buddy_officer_name).length;
+            const dutyTotalSOS       = uniqueDuties.reduce((sum: number, d: any) => sum + (d.sos_in_area ?? 0), 0);
+            const DUTY_AVATAR_COLORS = ['bg-indigo-600', 'bg-violet-700', 'bg-cyan-700', 'bg-teal-700', 'bg-blue-700'];
+            const dutyAvatarColor = (name?: string) => {
+              if (!name) return 'bg-blue-950';
+              const hash = [...name].reduce((acc, c) => acc + c.charCodeAt(0), 0);
+              return DUTY_AVATAR_COLORS[hash % DUTY_AVATAR_COLORS.length];
+            };
+            const dutyInitials = (name?: string) => {
+              if (!name) return '?';
+              return name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase();
+            };
+
+            return (
+              <div className="max-w-3xl mx-auto space-y-5">
+                {/* Header */}
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold text-blue-950">My Patrol Duties</h2>
+                    <p className="text-xs text-gray-400 mt-0.5">AI-assigned patrol sessions · Buddy pair system</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setDutiesLoading(true);
+                      setDutiesError('');
+                      fetch('/api/police/my-duties', { headers: { Authorization: `Bearer ${token}` } })
+                        .then(r => r.json())
+                        .then(d => { if (d.success) { setDuties(d.duties || []); setArchivedDuties(d.archived || []); } else setDutiesError(d.error || 'Failed.'); })
+                        .catch(() => setDutiesError('Network error.'))
+                        .finally(() => setDutiesLoading(false));
+                    }}
+                    disabled={dutiesLoading}
+                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-white border border-blue-100 rounded-xl hover:bg-blue-50 transition disabled:opacity-50 shadow-sm"
+                  >
+                    <svg className={`w-3.5 h-3.5 ${dutiesLoading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Refresh
+                  </button>
+                </div>
+
+                {dutiesError && (
+                  <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm flex items-start gap-2">
+                    <svg className="w-4 h-4 shrink-0 mt-0.5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    {dutiesError}
+                  </div>
+                )}
+
+                {dutiesLoading ? (
+                  <div className="flex items-center justify-center py-20">
+                    <div className="w-10 h-10 border-4 border-blue-950 border-t-transparent rounded-full animate-spin" />
+                  </div>
+                ) : duties.length === 0 ? (
+                  <div className="bg-white rounded-2xl shadow-sm p-14 text-center border border-gray-100">
+                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <svg className="w-8 h-8 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                      </svg>
+                    </div>
+                    <p className="text-gray-600 font-semibold">No patrol duties assigned yet.</p>
+                    <p className="text-gray-400 text-sm mt-1 max-w-sm mx-auto">The admin will assign duties using the AI assignment system.</p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Stats bar */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        { label: 'Active Sessions', value: uniqueDuties.length, color: 'text-blue-950', bg: 'bg-blue-50 border-blue-100', icon: 'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7' },
+                        { label: 'High Risk Zones', value: dutyHighRiskCount, color: 'text-red-600', bg: 'bg-red-50 border-red-100', icon: 'M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
+                        { label: 'With Buddy', value: dutyWithBuddyCount, color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-100', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
+                        { label: 'Completed (30d)', value: archivedDuties.length, color: 'text-gray-500', bg: 'bg-gray-50 border-gray-200', icon: 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1 12a2 2 0 002 2h8a2 2 0 002-2L19 8m-9 4v4m4-4v4' },
+                      ].map(stat => (
+                        <div key={stat.label} className={`${stat.bg} border rounded-2xl p-3 flex items-center gap-2.5`}>
+                          <svg className={`w-7 h-7 ${stat.color} opacity-60 shrink-0`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={stat.icon} />
+                          </svg>
+                          <div>
+                            <p className={`text-xl font-bold ${stat.color}`}>{stat.value}</p>
+                            <p className="text-xs text-gray-500 font-medium leading-tight">{stat.label}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Duty cards */}
+                    {uniqueDuties.map((duty: any, idx: number) => {
+                      const lat        = parseFloat(duty.latitude || '');
+                      const lng        = parseFloat(duty.longitude || '');
+                      const hasCoords  = !isNaN(lat) && !isNaN(lng);
+                      const sessionNum = duty.session_number || (idx + 1);
+                      const isMapOpen  = expandedDutyMap === duty._id;
+                      const startStr   = new Date(duty.duty_start_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                      const endStr     = new Date(duty.duty_end_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                      const dateStr    = new Date(duty.duty_start_time).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                      const fullDate   = new Date(duty.duty_start_time).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+                      return (
+                        <div key={duty._id}
+                          className={`bg-white rounded-2xl shadow-sm border overflow-hidden ${
+                            duty.high_risk_area ? 'border-red-200' : 'border-gray-100'
+                          }`}>
+
+                          {/* Top strip */}
+                          <div className={`flex items-center justify-between px-4 py-3 border-b ${
+                            duty.high_risk_area
+                              ? 'bg-gradient-to-r from-red-50 to-orange-50 border-red-100'
+                              : 'bg-gradient-to-r from-blue-50 to-slate-50 border-blue-100'
+                          }`}>
+                            <div className="flex items-center gap-2.5">
+                              <span className={`w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm ${
+                                duty.high_risk_area ? 'bg-red-500' : 'bg-blue-950'
+                              }`}>
+                                {sessionNum}
+                              </span>
+                              <div>
+                                <p className="font-bold text-blue-950 text-sm leading-tight">{duty.duty_location}</p>
+                                <p className="text-xs text-gray-400 mt-0.5">{dateStr}</p>
+                              </div>
+                            </div>
+                            <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border ${
+                              duty.high_risk_area
+                                ? 'bg-red-100 text-red-700 border-red-200'
+                                : 'bg-green-50 text-green-700 border-green-200'
+                            }`}>
+                              {duty.high_risk_area ? 'High Risk' : 'Normal Zone'}
+                            </span>
+                          </div>
+
+                          <div className="p-4">
+                            {/* Stats grid */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+                              <div className="bg-gray-50 rounded-xl p-2.5 border border-gray-100">
+                                <p className="text-xs text-gray-400 font-semibold uppercase mb-0.5">Date</p>
+                                <p className="text-blue-950 font-bold text-xs leading-snug">{fullDate}</p>
+                              </div>
+                              <div className="bg-gray-50 rounded-xl p-2.5 border border-gray-100">
+                                <p className="text-xs text-gray-400 font-semibold uppercase mb-0.5">Time</p>
+                                <p className="text-blue-950 font-bold text-sm">{startStr}</p>
+                                <p className="text-gray-400 text-xs">to {endStr}</p>
+                              </div>
+                              <div className="bg-gray-50 rounded-xl p-2.5 border border-gray-100 text-center">
+                                <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Fines</p>
+                                <p className="text-blue-950 font-bold text-lg leading-none">{duty.fines_in_area ?? 0}</p>
+                              </div>
+                              <div className="bg-gray-50 rounded-xl p-2.5 border border-gray-100 text-center">
+                                <p className="text-xs text-gray-400 font-semibold uppercase mb-1">SOS</p>
+                                <p className={`font-bold text-lg leading-none ${(duty.sos_in_area ?? 0) > 0 ? 'text-red-600' : 'text-gray-300'}`}>
+                                  {duty.sos_in_area ?? 0}
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* Patrol partner divider */}
+                            <div className="flex items-center gap-2 mb-3">
+                              <div className="h-px flex-1 bg-gray-100" />
+                              <span className="text-xs font-bold text-gray-400 uppercase tracking-widest px-2">Patrol Partner</span>
+                              <div className="h-px flex-1 bg-gray-100" />
+                            </div>
+
+                            {duty.buddy_officer_name ? (
+                              <div className="flex items-center gap-3 bg-blue-50 rounded-xl p-3 border border-blue-100 mb-3">
+                                <div className={`w-10 h-10 ${dutyAvatarColor(duty.buddy_officer_name)} rounded-full flex items-center justify-center shrink-0 shadow-sm`}>
+                                  <span className="text-white text-xs font-bold">{dutyInitials(duty.buddy_officer_name)}</span>
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs text-blue-400 font-semibold uppercase tracking-wide">Buddy Officer</p>
+                                  <p className="text-blue-950 font-bold text-sm leading-tight">{duty.buddy_officer_name}</p>
+                                  {duty.buddy_officer_phone
+                                    ? <p className="text-gray-500 text-xs font-mono mt-0.5">{duty.buddy_officer_phone}</p>
+                                    : <p className="text-gray-400 text-xs mt-0.5 italic">No phone on record</p>
+                                  }
+                                </div>
+                                {duty.buddy_officer_phone && (
+                                  <a
+                                    href={`tel:${duty.buddy_officer_phone}`}
+                                    className="shrink-0 flex items-center gap-1.5 px-3 py-2 bg-blue-950 text-white text-xs font-semibold rounded-xl hover:bg-blue-900 transition shadow-sm"
+                                  >
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                                    </svg>
+                                    Call
+                                  </a>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2 bg-amber-50 rounded-xl p-3 border border-amber-100 mb-3">
+                                <svg className="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <p className="text-xs text-amber-700 font-medium">
+                                  No buddy partner assigned. Contact your supervisor if this is unexpected.
+                                </p>
+                              </div>
+                            )}
+
+                            {/* Map toggle */}
+                            {hasCoords ? (
+                              <>
+                                <button
+                                  onClick={() => setExpandedDutyMap(isMapOpen ? null : duty._id)}
+                                  className="flex items-center gap-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-xl transition border border-blue-100 w-full justify-center"
+                                >
+                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                  </svg>
+                                  {isMapOpen ? 'Hide Patrol Zone Map' : 'Show Patrol Zone Map (500 m radius)'}
+                                </button>
+                                {isMapOpen && (
+                                  <div className="mt-3">
+                                    <OfficerDutyMap latitude={lat} longitude={lng} locationLabel={duty.duty_location} />
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <div className="p-3 text-center text-xs text-gray-400 bg-gray-50 rounded-xl border border-gray-100">
+                                No GPS coordinates available for this assignment.
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* ── Archived sessions ───────────────────────────── */}
+                    {archivedDuties.length > 0 && (
+                      <div className="pt-2">
+                        <button
+                          onClick={() => setShowDutyArchive(v => !v)}
+                          className="w-full flex items-center justify-between px-4 py-3 bg-white border border-gray-200 rounded-2xl shadow-sm hover:bg-gray-50 transition"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center">
+                              <svg className="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                                  d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1 12a2 2 0 002 2h8a2 2 0 002-2L19 8m-9 4v4m4-4v4" />
+                              </svg>
+                            </div>
+                            <div className="text-left">
+                              <p className="font-bold text-gray-600 text-sm">Completed Sessions Archive</p>
+                              <p className="text-xs text-gray-400">{archivedDuties.length} session{archivedDuties.length !== 1 ? 's' : ''} completed in the last 30 days</p>
+                            </div>
+                          </div>
+                          <svg className={`w-4 h-4 text-gray-400 transition-transform ${showDutyArchive ? 'rotate-180' : ''}`}
+                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </button>
+
+                        {showDutyArchive && (
+                          <div className="mt-3 space-y-3">
+                            {archivedDuties.map((duty: any, idx: number) => {
+                              const aLat = parseFloat(duty.latitude || '');
+                              const aLng = parseFloat(duty.longitude || '');
+                              const aHasCoords = !isNaN(aLat) && !isNaN(aLng);
+                              const aMapOpen = expandedDutyMap === `arch-${duty._id}`;
+                              const startStr = new Date(duty.duty_start_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                              const endStr   = new Date(duty.duty_end_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                              const dateStr  = new Date(duty.duty_start_time).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                              return (
+                                <div key={duty._id} className="bg-white rounded-2xl border border-gray-200 overflow-hidden opacity-80">
+                                  <div className="flex items-center justify-between px-4 py-2.5 border-b bg-gray-50 border-gray-100">
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-6 h-6 rounded-full bg-gray-400 flex items-center justify-center text-white text-xs font-bold shrink-0">
+                                        {duty.session_number || idx + 1}
+                                      </span>
+                                      <div>
+                                        <p className="font-bold text-gray-600 text-sm leading-tight">{duty.duty_location}</p>
+                                        <p className="text-xs text-gray-400">{dateStr} · {startStr} – {endStr}</p>
+                                      </div>
+                                    </div>
+                                    <span className="px-2 py-0.5 bg-gray-100 text-gray-500 text-xs font-bold rounded-full border border-gray-200">
+                                      Completed
+                                    </span>
+                                  </div>
+                                  <div className="px-4 py-3">
+                                    {duty.buddy_officer_name ? (
+                                      <div className="flex items-center gap-2.5 bg-gray-50 rounded-xl p-2.5 border border-gray-100">
+                                        <div className={`w-8 h-8 ${dutyAvatarColor(duty.buddy_officer_name)} rounded-full flex items-center justify-center shrink-0 opacity-70`}>
+                                          <span className="text-white text-xs font-bold">{dutyInitials(duty.buddy_officer_name)}</span>
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="text-xs text-gray-400 font-semibold">Buddy Officer</p>
+                                          <p className="text-gray-600 font-bold text-sm">{duty.buddy_officer_name}</p>
+                                          {duty.buddy_officer_phone && (
+                                            <p className="text-gray-400 text-xs font-mono">{duty.buddy_officer_phone}</p>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <p className="text-xs text-gray-400 italic">No buddy partner was assigned.</p>
+                                    )}
+                                    {aHasCoords && (
+                                      <div className="mt-2">
+                                        <button
+                                          onClick={() => setExpandedDutyMap(aMapOpen ? null : `arch-${duty._id}`)}
+                                          className="text-xs text-gray-500 hover:text-blue-700 underline"
+                                        >
+                                          {aMapOpen ? 'Hide map' : 'View patrol zone map'}
+                                        </button>
+                                        {aMapOpen && (
+                                          <div className="mt-2">
+                                            <OfficerDutyMap latitude={aLat} longitude={aLng} locationLabel={duty.duty_location} />
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
+
           {tab === 'profile' && (
             <div className="max-w-2xl mx-auto space-y-5">
 

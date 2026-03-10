@@ -9,7 +9,8 @@ export type NotificationType =
   | 'reminder_day'
   | 'zone_warning'           // citizen entered a high-risk area
   | 'sos_received'           // police officer received a citizen SOS
-  | 'emergency_dispatched';  // citizen informed their SOS was accepted
+  | 'emergency_dispatched'   // citizen informed their SOS was accepted
+  | 'duty_assigned';         // officer notified of a new duty assignment
 
 export interface INotification extends Document {
   user_id: mongoose.Types.ObjectId;
@@ -43,6 +44,7 @@ const NotificationSchema = new Schema<INotification>(
         'zone_warning',
         'sos_received',
         'emergency_dispatched',
+        'duty_assigned',
       ],
       required: true,
     },
