@@ -7,6 +7,8 @@ export interface IDutyAssignment extends Document {
   locationName: string;
   patrolRadius: number;
   timeWindow: string;
+  assignedDate: string;
+  time: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,6 +41,14 @@ const DutyAssignmentSchema = new Schema<IDutyAssignment>(
     timeWindow: {
       type: String,
       required: true,
+    },
+    assignedDate: {
+      type: String,
+      default: '',
+    },
+    time: {
+      type: String,
+      default: '',
     },
   },
   {

@@ -8,7 +8,7 @@ export async function GET() {
     try {
         await connectDB();
 
-        const [totalPoliceOfficers, totalFines, activeDuties] = await Promise.all([
+        const [totalPoliceOfficers, totalFines, activeDuties, activeOfficers] = await Promise.all([
             User.countDocuments({ role: 'police' }),
             Fine.countDocuments({
                 latitude: { $exists: true, $nin: [null, "", 0, "0"] },
@@ -17,6 +17,10 @@ export async function GET() {
             DutyAssignment.countDocuments({
                 centroidLat: { $exists: true, $ne: null },
             }),
+            User.find(
+                { role: 'police', status: 'active' },
+                { name: 1, badgeNumber: 1, phone: 1, mobileNumber: 1, status: 1 }
+            ).sort({ name: 1 }).lean(),
         ]);
 
         return NextResponse.json(
@@ -25,6 +29,7 @@ export async function GET() {
                 totalPoliceOfficers,
                 totalFines,
                 activeDuties,
+                activeOfficers,
             },
             { status: 200 }
         );

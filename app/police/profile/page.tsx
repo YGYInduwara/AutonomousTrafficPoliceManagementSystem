@@ -11,6 +11,7 @@ interface UserProfile {
     phone?: string;
     nic?: string;
     role: string;
+    badgeNumber?: string;
 }
 
 export default function PoliceProfile() {
@@ -28,16 +29,19 @@ export default function PoliceProfile() {
         email: '',
         phone: '',
         nic: '',
+        badgeNumber: '',
     });
 
-    const [passwordData, setPasswordData] = useState({
-        currentPassword: '',
-        newPassword: '',
-        confirmPassword: '',
+    const [pinData, setPinData] = useState({
+        currentPin: '',
+        newPin: '',
+        confirmPin: '',
     });
+    const [pinUpdating, setPinUpdating] = useState(false);
 
     const menuItems = [
         { name: 'Dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', href: '/police/dashboard' },
+        { name: 'My Duty', icon: 'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l5.447 2.724A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7', href: '/police/my-duty' },
         { name: 'Add Fine', icon: 'M12 4v16m8-8H4', href: '/police/add-fine' },
         { name: 'My Records', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', href: '/police/records' },
         //{ name: 'Fine Calculator', icon: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z', href: '/police/calculator' },
@@ -71,6 +75,7 @@ export default function PoliceProfile() {
                 email: parsedUser.email || '',
                 phone: parsedUser.phone || '',
                 nic: parsedUser.nic || '',
+                badgeNumber: parsedUser.badgeNumber || '',
             });
         } catch (error) {
             router.push('/login');
@@ -93,10 +98,7 @@ export default function PoliceProfile() {
                     'Authorization': `Bearer ${token}`,
                 },
                 body: JSON.stringify({
-                    name: formData.name,
-                    email: formData.email,
                     phone: formData.phone,
-                    nic: formData.nic,
                 }),
             });
 
@@ -108,7 +110,7 @@ export default function PoliceProfile() {
 
             setMessageType('success');
             setMessage('Profile updated successfully!');
-            
+
             // Update localStorage
             const updatedUser = { ...user, ...formData };
             localStorage.setItem('user', JSON.stringify(updatedUser));
@@ -123,58 +125,58 @@ export default function PoliceProfile() {
         }
     };
 
-    const handlePasswordChange = async (e: React.FormEvent) => {
+    const handlePinChange = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (passwordData.newPassword !== passwordData.confirmPassword) {
+        if (pinData.newPin !== pinData.confirmPin) {
             setMessageType('error');
-            setMessage('New passwords do not match');
+            setMessage('New PINs do not match');
             return;
         }
 
-        if (passwordData.newPassword.length < 6) {
+        if (pinData.newPin.length < 4) {
             setMessageType('error');
-            setMessage('Password must be at least 6 characters long');
+            setMessage('PIN must be at least 4 digits');
             return;
         }
 
-        setUpdating(true);
+        setPinUpdating(true);
         setMessage('');
 
         try {
             const token = localStorage.getItem('token');
-            const response = await fetch('/api/police/profile/change-password', {
-                method: 'POST',
+            const response = await fetch('/api/police/profile/update-pin', {
+                method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`,
                 },
                 body: JSON.stringify({
-                    currentPassword: passwordData.currentPassword,
-                    newPassword: passwordData.newPassword,
+                    currentPin: pinData.currentPin,
+                    newPin: pinData.newPin,
                 }),
             });
 
             const data = await response.json();
 
             if (!response.ok) {
-                throw new Error(data.message || 'Failed to change password');
+                throw new Error(data.message || 'Failed to update PIN');
             }
 
             setMessageType('success');
-            setMessage('Password changed successfully!');
-            setPasswordData({
-                currentPassword: '',
-                newPassword: '',
-                confirmPassword: '',
+            setMessage('PIN successfully updated!');
+            setPinData({
+                currentPin: '',
+                newPin: '',
+                confirmPin: '',
             });
 
             setTimeout(() => setMessage(''), 5000);
         } catch (error) {
             setMessageType('error');
-            setMessage(error instanceof Error ? error.message : 'Failed to change password');
+            setMessage(error instanceof Error ? error.message : 'Failed to update PIN');
         } finally {
-            setUpdating(false);
+            setPinUpdating(false);
         }
     };
 
@@ -306,43 +308,71 @@ export default function PoliceProfile() {
                             <form onSubmit={handleProfileUpdate} className="space-y-6">
                                 <div className="grid md:grid-cols-2 gap-6">
                                     <div>
-                                        <label className="block text-sm font-semibold text-blue-950 mb-2">Full Name</label>
-                                        <input
-                                            type="text"
-                                            value={formData.name}
-                                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                            className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors"
-                                            required
-                                        />
+                                        <label className="block text-sm font-semibold text-blue-950 mb-2">
+                                            Full Name
+                                            <span className="ml-2 text-xs font-normal text-blue-400">(Locked)</span>
+                                        </label>
+                                        <div className="relative">
+                                            <input
+                                                type="text"
+                                                value={formData.name}
+                                                readOnly
+                                                className="w-full px-4 py-3 bg-gray-100 border-2 border-gray-200 rounded-xl text-gray-500 cursor-not-allowed"
+                                            />
+                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center">
+                                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                                </svg>
+                                            </div>
+                                        </div>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-blue-950 mb-2">Email</label>
-                                        <input
-                                            type="email"
-                                            value={formData.email}
-                                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                            className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors"
-                                            required
-                                        />
+                                        <label className="block text-sm font-semibold text-blue-950 mb-2">
+                                            Badge Number
+                                            <span className="ml-2 text-xs font-normal text-blue-400">(Locked)</span>
+                                        </label>
+                                        <div className="relative">
+                                            <input
+                                                type="text"
+                                                value={formData.badgeNumber || 'Not assigned yet'}
+                                                readOnly
+                                                className="w-full px-4 py-3 bg-gray-100 border-2 border-gray-200 rounded-xl text-gray-500 cursor-not-allowed font-mono tracking-wide"
+                                            />
+                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center">
+                                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                                </svg>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
                                 <div className="grid md:grid-cols-2 gap-6">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-blue-950 mb-2">
+                                            NIC
+                                            <span className="ml-2 text-xs font-normal text-blue-400">(Locked)</span>
+                                        </label>
+                                        <div className="relative">
+                                            <input
+                                                type="text"
+                                                value={formData.nic}
+                                                readOnly
+                                                className="w-full px-4 py-3 bg-gray-100 border-2 border-gray-200 rounded-xl text-gray-500 cursor-not-allowed"
+                                            />
+                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center">
+                                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                                </svg>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <div>
                                         <label className="block text-sm font-semibold text-blue-950 mb-2">Phone Number</label>
                                         <input
                                             type="tel"
                                             value={formData.phone}
                                             onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                                            className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-semibold text-blue-950 mb-2">NIC</label>
-                                        <input
-                                            type="text"
-                                            value={formData.nic}
-                                            onChange={(e) => setFormData({ ...formData, nic: e.target.value })}
                                             className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors"
                                         />
                                     </div>
@@ -379,63 +409,66 @@ export default function PoliceProfile() {
 
                             <div className="space-y-4">
                                 <div className="bg-white/10 rounded-xl p-4">
-                                    <div className="text-blue-200/60 text-xs font-semibold uppercase mb-1">Role</div>
-                                    <div className="text-lg font-bold">{user?.role === 'police' ? 'Police Officer' : user?.role}</div>
+                                    <div className="text-blue-200/60 text-xs font-semibold uppercase mb-1">Badge Number</div>
+                                    <div className="text-lg font-bold font-mono tracking-wide">{user?.badgeNumber || 'Pending'}</div>
                                 </div>
                                 <div className="bg-white/10 rounded-xl p-4">
-                                    <div className="text-blue-200/60 text-xs font-semibold uppercase mb-1">Account Created</div>
-                                    <div className="text-lg font-bold text-green-400">Active & Verified</div>
+                                    <div className="text-blue-200/60 text-xs font-semibold uppercase mb-1">Role</div>
+                                    <div className="text-lg font-bold">{user?.role === 'police' ? 'Police Officer' : user?.role}</div>
                                 </div>
                                 <div className="bg-white/10 rounded-xl p-4">
                                     <div className="text-blue-200/60 text-xs font-semibold uppercase mb-1">Status</div>
                                     <div className="flex items-center space-x-2">
                                         <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                                        <span className="text-lg font-bold">Online</span>
+                                        <span className="text-lg font-bold">Active & Verified</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    {/* Change Password Section */}
+                    {/* Change PIN Section */}
                     <div className="mt-6 bg-white rounded-2xl shadow-sm border border-blue-100/50 p-6 hover:shadow-lg transition-shadow duration-300">
                         <div className="mb-6">
-                            <h2 className="text-2xl font-bold text-blue-950">Change Password</h2>
-                            <p className="text-sm text-blue-800/60 mt-1">Update your password to a stronger one</p>
+                            <h2 className="text-2xl font-bold text-blue-950">Change PIN</h2>
+                            <p className="text-sm text-blue-800/60 mt-1">Update your login PIN to a new secure one</p>
                         </div>
 
-                        <form onSubmit={handlePasswordChange} className="max-w-2xl">
+                        <form onSubmit={handlePinChange} className="max-w-2xl">
                             <div className="space-y-6">
                                 <div>
-                                    <label className="block text-sm font-semibold text-blue-950 mb-2">Current Password</label>
+                                    <label className="block text-sm font-semibold text-blue-950 mb-2">Current PIN</label>
                                     <input
                                         type="password"
-                                        value={passwordData.currentPassword}
-                                        onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })}
-                                        className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors"
+                                        value={pinData.currentPin}
+                                        onChange={(e) => setPinData({ ...pinData, currentPin: e.target.value })}
+                                        placeholder="Enter your current PIN"
+                                        className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors tracking-[0.3em] text-center"
                                         required
                                     />
                                 </div>
 
                                 <div className="grid md:grid-cols-2 gap-6">
                                     <div>
-                                        <label className="block text-sm font-semibold text-blue-950 mb-2">New Password</label>
+                                        <label className="block text-sm font-semibold text-blue-950 mb-2">New PIN</label>
                                         <input
                                             type="password"
-                                            value={passwordData.newPassword}
-                                            onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
-                                            className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors"
+                                            value={pinData.newPin}
+                                            onChange={(e) => setPinData({ ...pinData, newPin: e.target.value })}
+                                            placeholder="••••"
+                                            className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors tracking-[0.3em] text-center"
                                             required
                                         />
-                                        <p className="text-xs text-blue-800/60 mt-1">At least 6 characters</p>
+                                        <p className="text-xs text-blue-800/60 mt-1">At least 4 digits</p>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-blue-950 mb-2">Confirm Password</label>
+                                        <label className="block text-sm font-semibold text-blue-950 mb-2">Confirm New PIN</label>
                                         <input
                                             type="password"
-                                            value={passwordData.confirmPassword}
-                                            onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
-                                            className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors"
+                                            value={pinData.confirmPin}
+                                            onChange={(e) => setPinData({ ...pinData, confirmPin: e.target.value })}
+                                            placeholder="••••"
+                                            className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:outline-none transition-colors tracking-[0.3em] text-center"
                                             required
                                         />
                                     </div>
@@ -443,20 +476,20 @@ export default function PoliceProfile() {
 
                                 <button
                                     type="submit"
-                                    disabled={updating}
+                                    disabled={pinUpdating}
                                     className="w-full py-3 bg-gradient-to-r from-green-600 to-green-700 text-white font-semibold rounded-xl hover:shadow-lg transition-all duration-300 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
                                 >
-                                    {updating ? (
+                                    {pinUpdating ? (
                                         <>
                                             <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
-                                            Changing Password...
+                                            Updating PIN...
                                         </>
                                     ) : (
                                         <>
                                             <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                                             </svg>
-                                            Change Password
+                                            Update PIN
                                         </>
                                     )}
                                 </button>

@@ -24,6 +24,7 @@ export default function AdminDashboard() {
     totalPoliceOfficers: number;
     totalFines: number;
     activeDuties: number;
+    activeOfficers: { _id: string; name: string; badgeNumber?: string; phone?: string; mobileNumber?: string; status?: string }[];
   } | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
 
@@ -144,8 +145,8 @@ export default function AdminDashboard() {
               key={index}
               href={item.href}
               className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition ${item.active
-                  ? 'bg-blue-800 text-white'
-                  : 'text-blue-100 hover:bg-blue-800'
+                ? 'bg-blue-800 text-white'
+                : 'text-blue-100 hover:bg-blue-800'
                 }`}
             >
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
@@ -294,6 +295,71 @@ export default function AdminDashboard() {
             </Link>
           </div>
 
+          {/* Available Officers */}
+          <div className="bg-white rounded-lg shadow-lg p-6 mb-8">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-2xl font-bold text-blue-900">Available Officers</h2>
+                <p className="text-gray-500 text-sm mt-1">Officers currently active in the system</p>
+              </div>
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-green-100 text-green-800">
+                <span className="w-2 h-2 bg-green-500 rounded-full mr-2 animate-pulse"></span>
+                {dashboardStats?.activeOfficers?.length ?? 0} Online
+              </span>
+            </div>
+
+            {statsLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <div className="w-8 h-8 border-4 border-blue-950 border-t-transparent rounded-full animate-spin"></div>
+              </div>
+            ) : !dashboardStats?.activeOfficers?.length ? (
+              <div className="text-center py-12">
+                <svg className="w-16 h-16 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <p className="text-gray-500 font-medium">No active officers at the moment</p>
+                <p className="text-gray-400 text-sm mt-1">Officers will appear here once they are activated</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                      <th className="pb-3 pr-4">#</th>
+                      <th className="pb-3 pr-4">Officer Name</th>
+                      <th className="pb-3 pr-4">Badge Number</th>
+                      <th className="pb-3 pr-4">Phone</th>
+                      <th className="pb-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {dashboardStats.activeOfficers.map((officer, idx) => (
+                      <tr key={officer._id} className="hover:bg-gray-50 transition">
+                        <td className="py-3 pr-4 text-sm text-gray-500">{idx + 1}</td>
+                        <td className="py-3 pr-4">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                              <span className="text-blue-950 font-bold text-sm">{officer.name?.charAt(0)?.toUpperCase()}</span>
+                            </div>
+                            <span className="font-medium text-blue-900">{officer.name}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-sm text-gray-700">{officer.badgeNumber || '—'}</td>
+                        <td className="py-3 pr-4 text-sm text-gray-600">{officer.mobileNumber || officer.phone || 'N/A'}</td>
+                        <td className="py-3">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                            <span className="w-1.5 h-1.5 bg-green-500 rounded-full mr-1.5"></span>
+                            Active
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           {/* Recent Activity */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 bg-white rounded-lg shadow-lg p-6">
@@ -324,10 +390,10 @@ export default function AdminDashboard() {
                         </p>
                         <span
                           className={`inline-block px-2 py-1 rounded text-xs font-semibold mt-1 ${fine.status === 'paid'
-                              ? 'bg-green-100 text-green-800'
-                              : fine.status === 'issued'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-yellow-100 text-yellow-800'
+                            ? 'bg-green-100 text-green-800'
+                            : fine.status === 'issued'
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-yellow-100 text-yellow-800'
                             }`}
                         >
                           {fine.status}

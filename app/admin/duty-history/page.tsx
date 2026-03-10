@@ -122,6 +122,32 @@ export default function DutyHistoryPage() {
             minute: '2-digit',
         });
 
+    /**
+     * Convert a 24h time string like "01:00" to "01:00 AM".
+     */
+    const to12h = (t: string): string => {
+        const hour = parseInt(t.split(':')[0]);
+        if (isNaN(hour)) return t;
+        const period = hour >= 12 ? 'PM' : 'AM';
+        const h12 = hour % 12 || 12;
+        return `${String(h12).padStart(2, '0')}:00 ${period}`;
+    };
+
+    /**
+     * Format a 24h time window to 12h AM/PM.
+     * "01:00 – 02:00" → "01:00 AM – 02:00 AM"
+     * Already AM/PM? Pass through.
+     */
+    const formatTimeWindow = (tw?: string): string => {
+        if (!tw) return '-';
+        if (tw.includes('AM') || tw.includes('PM')) return tw;
+        const parts = tw.split(/\s*[–-]\s*/);
+        if (parts.length === 2) {
+            return `${to12h(parts[0].trim())} – ${to12h(parts[1].trim())}`;
+        }
+        return to12h(tw);
+    };
+
     /* ───── Loading ───── */
     if (authLoading) {
         return (
@@ -351,7 +377,7 @@ export default function DutyHistoryPage() {
                                                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                                         </svg>
-                                                        {r.timeWindow || 'N/A'}
+                                                        {formatTimeWindow(r.timeWindow)}
                                                     </span>
                                                 </td>
                                             </tr>

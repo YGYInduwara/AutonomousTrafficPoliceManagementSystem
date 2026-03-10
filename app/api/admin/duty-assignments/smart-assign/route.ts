@@ -4,25 +4,27 @@ import User from '@/models/User';
 import Fine from '@/models/Fine';
 import DutyAssignment from '@/models/DutyAssignment';
 import { verifyToken } from '@/lib/auth';
+import { sendSMS } from '@/lib/sms';
 
 /* ═══════════════════════════════════════════════════════════════════════
    POST /api/admin/duty-assignments/smart-assign
 
-   K-Means + Temporal Smart Duty Assignment Algorithm
-   ───────────────────────────────────────────────────
+   100% Data-Driven Smart Duty Assignment Algorithm (Next-Day)
+   ─────────────────────────────────────────────────────────────
    Phase 1 – Data Preparation
-     • Fetch all Fines with valid lat/lng and timestamps
+     • Fetch ALL Fines with valid lat/lng and timestamps from MongoDB
+     • Zero dummy data — every coordinate comes from an actual Fine record
    Phase 2 – Temporal Analysis
-     • Group fines by hour-of-day → pick top N peak hours
+     • Group fines by hour-of-day → statistically identify Peak Hours
    Phase 3 – Spatial Clustering (K-Means)
-     • For each peak hour, run K-Means on the fines' coordinates
-       to discover spatial hotspot centroids
+     • For each peak hour, run K-Means++ (Haversine) on exact
+       fine coordinates to discover spatial hotspot centroids
    Phase 4 – Officer Pairing (Buddy System)
      • Pair active officers into buddy teams of 2
    Phase 5 – Constrained Assignment
      • Max 2 duties / officer / day — no time-slot overlap
      • Assign buddy pairs to hotspot+peak-hour combos
-   Phase 6 – Persist DutyAssignment records & return results
+   Phase 6 – Persist DutyAssignment records with TOMORROW's date, send SMS
    ═══════════════════════════════════════════════════════════════════════ */
 
 // ──────────────────────────────────────────────────────────────────────
@@ -57,7 +59,7 @@ function haversineDistance(a: Point, b: Point): number {
 }
 
 /**
- * K-Means clustering on geographic points.
+ * K-Means++ clustering on geographic points.
  *
  * @param points   Array of {lat, lng}
  * @param k        Number of clusters to produce
@@ -188,6 +190,7 @@ interface HotspotSlot {
     centroidLng: number;
     peakHour: number;
     timeWindow: string;
+    timeRangeString: string;
     fineCount: number;
     representativeLocation: string;
 }
@@ -211,31 +214,35 @@ export async function POST(req: NextRequest) {
         await connectDB();
 
         // ═════════════════════════════════════════════════════════════
-        // PHASE 1 — Data Preparation
+        // PHASE 1 — Data Preparation: Fetch ACTUAL Fines from MongoDB
         // ═════════════════════════════════════════════════════════════
 
         const fines = await Fine.find(
             { is_deleted: { $ne: true } },
-            { latitude: 1, longitude: 1, location_address: 1, recorded_at: 1 }
+            { latitude: 1, longitude: 1, location_address: 1, recorded_at: 1, createdAt: 1 }
         ).lean();
 
-        // Keep only fines with valid coordinates & timestamps
+        // Keep only fines with valid coordinates & a usable timestamp
         const validFines = fines.filter((f: any) => {
             const lat = parseFloat(f.latitude);
             const lng = parseFloat(f.longitude);
+            const hasTimestamp = f.recorded_at || f.createdAt;
             return (
                 !isNaN(lat) && !isNaN(lng) &&
                 lat !== 0 && lng !== 0 &&
-                f.recorded_at
+                hasTimestamp
             );
         });
 
         if (validFines.length === 0) {
             return NextResponse.json(
-                { success: false, error: 'No fine records with valid GPS coordinates found.' },
+                { success: false, error: 'No fine records with valid GPS coordinates found in the database.' },
                 { status: 400 }
             );
         }
+
+        // Helper: extract the best timestamp from a fine record
+        const getTimestamp = (f: any): Date => new Date(f.recorded_at || f.createdAt);
 
         // ═════════════════════════════════════════════════════════════
         // PHASE 2 — Temporal Analysis (identify Peak Hours)
@@ -244,7 +251,7 @@ export async function POST(req: NextRequest) {
         // Count fines per hour-of-day (0-23)
         const hourBuckets = new Array(24).fill(0);
         for (const f of validFines) {
-            const hour = new Date((f as any).recorded_at).getHours();
+            const hour = getTimestamp(f).getHours();
             hourBuckets[hour]++;
         }
 
@@ -284,7 +291,36 @@ export async function POST(req: NextRequest) {
         }
 
         // ═════════════════════════════════════════════════════════════
-        // PHASE 3 — Spatial Clustering (K-Means per peak hour)
+        // PHASE 3 — Next-Day Date + AM/PM Formatter
+        //   Duties are assigned for TOMORROW — all peak hours are valid
+        // ═════════════════════════════════════════════════════════════
+
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const dutyDate = tomorrow.toISOString().split('T')[0]; // e.g. "2026-03-11"
+
+        const allPeakHours = [...peakHours]; // preserve for debug output
+
+        /**
+         * Convert a 24h hour (0-23) to a 12-hour AM/PM single value.
+         * e.g. 0 → "12:00 AM", 8 → "08:00 AM", 14 → "02:00 PM"
+         */
+        const toAmPm = (h24: number): string => {
+            const period = h24 >= 12 ? 'PM' : 'AM';
+            const h12 = h24 % 12 || 12;
+            return `${String(h12).padStart(2, '0')}:00 ${period}`;
+        };
+
+        /**
+         * Convert a 24h peak hour to an AM/PM range string.
+         * e.g. 14 → "02:00 PM - 03:00 PM", 23 → "11:00 PM - 12:00 AM"
+         */
+        const toAmPmRange = (h24: number): string => {
+            return `${toAmPm(h24)} - ${toAmPm((h24 + 1) % 24)}`;
+        };
+
+        // ═════════════════════════════════════════════════════════════
+        // PHASE 3b — Spatial Clustering (K-Means per peak hour)
         // ═════════════════════════════════════════════════════════════
 
         const hotspotSlots: HotspotSlot[] = [];
@@ -292,12 +328,12 @@ export async function POST(req: NextRequest) {
         for (const peakHour of peakHours) {
             // Filter fines to this peak hour
             const hourFines = validFines.filter(
-                (f: any) => new Date(f.recorded_at).getHours() === peakHour
+                (f: any) => getTimestamp(f).getHours() === peakHour
             );
 
             if (hourFines.length === 0) continue;
 
-            // Build point array
+            // Build point array from actual fine coordinates
             const points: (Point & { address: string })[] = hourFines.map((f: any) => ({
                 lat: parseFloat(f.latitude),
                 lng: parseFloat(f.longitude),
@@ -332,12 +368,14 @@ export async function POST(req: NextRequest) {
                 const timeWindow = `${String(peakHour).padStart(2, '0')}:00 – ${String(
                     (peakHour + 1) % 24
                 ).padStart(2, '0')}:00`;
+                const timeRangeString = toAmPmRange(peakHour);
 
                 hotspotSlots.push({
                     centroidLat: cluster.centroid.lat,
                     centroidLng: cluster.centroid.lng,
                     peakHour,
                     timeWindow,
+                    timeRangeString,
                     fineCount: cluster.points.length,
                     representativeLocation: bestAddr,
                 });
@@ -351,10 +389,12 @@ export async function POST(req: NextRequest) {
             return NextResponse.json(
                 {
                     success: false,
-                    error: 'K-Means produced no significant clusters. Need more fine data.',
+                    error: 'K-Means produced no significant clusters for the identified peak hours. Need more fine data.',
                     debug: {
                         validFinesCount: validFines.length,
-                        peakHoursIdentified: peakHours,
+                        peakHours: peakHours,
+                        allPeakHours: allPeakHours,
+                        dutyDate,
                     },
                 },
                 { status: 400 }
@@ -366,9 +406,8 @@ export async function POST(req: NextRequest) {
         // ═════════════════════════════════════════════════════════════
 
         const officers: OfficerDoc[] = (await User.find(
-            { role: { $in: ['police', 'officer'] }, status: 'active' },
-            { name: 1, phone: 1, mobileNumber: 1 }
-        ).lean()) as any;
+            { role: { $in: ['police', 'officer'] }, status: 'active' }
+        ).select('_id name badgeNumber mobileNumber phone').lean()) as any;
 
         if (officers.length < 2) {
             return NextResponse.json(
@@ -422,7 +461,7 @@ export async function POST(req: NextRequest) {
         };
 
         // ═════════════════════════════════════════════════════════════
-        // PHASE 6 — Create DutyAssignment records
+        // PHASE 6 — Create DutyAssignment records + SMS (for TOMORROW)
         // ═════════════════════════════════════════════════════════════
 
         const createdAssignments: any[] = [];
@@ -465,7 +504,38 @@ export async function POST(req: NextRequest) {
                 locationName: slot.representativeLocation,
                 patrolRadius: 500,
                 timeWindow: slot.timeWindow,
+                assignedDate: dutyDate,
+                time: slot.timeRangeString,
             });
+
+            // ═════════════════════════════════════════════════════════
+            // SMS Notifications: Alert both buddy officers of assignment
+            // ═════════════════════════════════════════════════════════
+            try {
+                const smsMessage = `ATPMS Duty Alert: Date: ${dutyDate}, Time: ${slot.timeRangeString}, Location: ${slot.representativeLocation}. Buddy: ${assignedPair.b.name}.`;
+                const smsMessage2 = `ATPMS Duty Alert: Date: ${dutyDate}, Time: ${slot.timeRangeString}, Location: ${slot.representativeLocation}. Buddy: ${assignedPair.a.name}.`;
+
+                const phoneA = assignedPair.a.mobileNumber || assignedPair.a.phone;
+                const phoneB = assignedPair.b.mobileNumber || assignedPair.b.phone;
+
+                const smsPromises = [];
+                if (phoneA) {
+                    smsPromises.push(sendSMS(phoneA, smsMessage).catch((err) => {
+                        console.error(`[SMS] Failed to send to Officer A (${assignedPair!.a.name}):`, err);
+                    }));
+                }
+                if (phoneB) {
+                    smsPromises.push(sendSMS(phoneB, smsMessage2).catch((err) => {
+                        console.error(`[SMS] Failed to send to Officer B (${assignedPair!.b.name}):`, err);
+                    }));
+                }
+
+                if (smsPromises.length > 0) {
+                    await Promise.allSettled(smsPromises);
+                }
+            } catch (smsError) {
+                console.error('[SMS] Notification error in duty assignment:', smsError);
+            }
 
             markAssigned(assignedPair, slot.peakHour);
 
@@ -473,6 +543,9 @@ export async function POST(req: NextRequest) {
                 _id: duty._id,
                 locationName: slot.representativeLocation,
                 timeWindow: slot.timeWindow,
+                time: slot.timeRangeString,
+                assignedDate: dutyDate,
+                peakHour: slot.peakHour,
                 fineCount: slot.fineCount,
                 centroidLat: slot.centroidLat,
                 centroidLng: slot.centroidLng,
@@ -487,12 +560,19 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
             {
                 success: true,
-                message: `K-Means smart assignment complete. ${createdAssignments.length} duties created.`,
+                message: `Data-driven K-Means smart assignment complete. ${createdAssignments.length} duties created for ${dutyDate} from ${validFines.length} actual fine records.`,
                 algorithm: {
+                    name: 'K-Means++ Spatio-Temporal Clustering (Next-Day)',
+                    dataSource: 'Fine collection (MongoDB)',
+                    dutyDate,
                     validFinesAnalysed: validFines.length,
-                    peakHoursIdentified: peakHours.map(
+                    allPeakHoursIdentified: allPeakHours.map(
                         (h) =>
-                            `${String(h).padStart(2, '0')}:00 – ${String((h + 1) % 24).padStart(2, '0')}:00 (${hourBuckets[h]} fines)`
+                            `${toAmPm(h)} (${hourBuckets[h]} fines)`
+                    ),
+                    peakHoursUsed: peakHours.map(
+                        (h) =>
+                            `${toAmPm(h)} (${hourBuckets[h]} fines)`
                     ),
                     peakHourThreshold: +threshold.toFixed(1),
                     hotspotClustersFound: hotspotSlots.length,

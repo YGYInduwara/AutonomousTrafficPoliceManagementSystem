@@ -26,7 +26,7 @@ export default function AddFine() {
         latitude: '',
         longitude: '',
         notes: '',
-        evidencePhotos: [] as File[],
+        evidencePhoto: '',
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
@@ -36,10 +36,14 @@ export default function AddFine() {
     const [pageLoading, setPageLoading] = useState(true);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [isFetchingAddress, setIsFetchingAddress] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [gpsMetadata, setGpsMetadata] = useState<Record<string, any> | null>(null);
+    const [locationWarning, setLocationWarning] = useState<string | null>(null);
 
 
     const menuItems = [
         { name: 'Dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', href: '/police/dashboard' },
+        { name: 'My Duty', icon: 'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l5.447 2.724A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7', href: '/police/my-duty' },
         { name: 'Add Fine', icon: 'M12 4v16m8-8H4', href: '/police/add-fine', active: true },
         { name: 'My Records', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', href: '/police/records' },
         //{ name: 'Fine Calculator', icon: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z', href: '/police/calculator' },
@@ -72,6 +76,61 @@ export default function AddFine() {
         { id: 'lorry', name: 'Lorry / Truck' },
         { id: 'other', name: 'Other' },
     ];
+
+    // Validation function for form steps
+    const validateStep = (): boolean => {
+        const newErrors: Record<string, string> = {};
+
+        if (step === 1) {
+            // Validate driverName: Must not be empty, minimum 3 characters
+            if (!formData.driverName.trim()) {
+                newErrors.driverName = 'Driver name is required';
+            } else if (formData.driverName.trim().length < 3) {
+                newErrors.driverName = 'Driver name must be at least 3 characters';
+            }
+
+            // Validate NIC: Sri Lankan format (9 digits + X/V or 12 digits)
+            const nicRegex = /^([0-9]{9}[xXvV]|[0-9]{12})$/;
+            if (!formData.nicNumber.trim()) {
+                newErrors.nic = 'NIC number is required';
+            } else if (!nicRegex.test(formData.nicNumber.trim())) {
+                newErrors.nic = 'Invalid NIC format. Use 12 digits or 9 digits + X/V';
+            }
+
+            // Validate licenseNumber: Alphanumeric, 7-9 characters
+            const licenseRegex = /^[a-zA-Z0-9]{7,9}$/;
+            if (!formData.licenseNumber.trim()) {
+                newErrors.licenseNumber = 'License number is required';
+            } else if (!licenseRegex.test(formData.licenseNumber.trim())) {
+                newErrors.licenseNumber = 'Invalid License Number (7-9 alphanumeric characters required)';
+            }
+
+            // Validate vehicleNumber: Must not be empty, minimum 4 characters
+            if (!formData.vehicleNumber.trim()) {
+                newErrors.vehicleNumber = 'Vehicle number is required';
+            } else if (formData.vehicleNumber.trim().length < 4) {
+                newErrors.vehicleNumber = 'Vehicle number must be at least 4 characters';
+            }
+
+            // Validate phoneNumber: Exactly 10 digits starting with 0
+            const phoneRegex = /^0[0-9]{9}$/;
+            if (!formData.driverPhone.trim()) {
+                newErrors.phoneNumber = 'Phone number is required';
+            } else if (!phoneRegex.test(formData.driverPhone.trim().replace(/\s/g, ''))) {
+                newErrors.phoneNumber = 'Phone number must be exactly 10 digits and start with 0';
+            }
+        }
+
+        setErrors(newErrors);
+        return Object.keys(newErrors).length === 0;
+    };
+
+    const handleContinue = () => {
+        if (validateStep()) {
+            setErrors({});
+            setStep(step + 1);
+        }
+    };
 
     useEffect(() => {
         const checkAuth = () => {
@@ -125,7 +184,22 @@ export default function AddFine() {
         }));
     };
 
+    const handleEvidencePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
 
+        // Validate file size (max 5MB)
+        if (file.size > 5 * 1024 * 1024) {
+            setSubmitError('Image must be smaller than 5MB.');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            setFormData(prev => ({ ...prev, evidencePhoto: reader.result as string }));
+        };
+        reader.readAsDataURL(file);
+    };
 
     const calculateTotal = () => {
         return formData.violations.reduce((total, vId) => {
@@ -142,10 +216,64 @@ export default function AddFine() {
     };
 
     const getCurrentLocation = () => {
-        if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(async (position) => {
+        setLocationWarning(null);
+
+        if (!navigator.geolocation) {
+            setSubmitError('Geolocation is not supported by this browser. Please enter coordinates manually.');
+            return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+            // ── Success callback ──────────────────────────────────────
+            async (position) => {
                 const lat = position.coords.latitude.toFixed(6);
                 const lng = position.coords.longitude.toFixed(6);
+                const accuracy = position.coords.accuracy; // in metres
+
+                // ── Spoofing / integrity checks ───────────────────────
+                const warnings: string[] = [];
+
+                // 1. GPS accuracy check — below 1m is suspicious (mock GPS apps)
+                if (accuracy < 1) {
+                    warnings.push(`⚠ Suspiciously perfect GPS accuracy (${accuracy.toFixed(1)}m). Possible location spoofing.`);
+                }
+
+                // 2. Very low accuracy — GPS signal may be unreliable
+                if (accuracy > 500) {
+                    warnings.push(`⚠ Low GPS accuracy (${accuracy.toFixed(0)}m). Location may be inaccurate.`);
+                }
+
+                // 3. Impossible coordinate values (outside Earth)
+                if (Math.abs(position.coords.latitude) > 90 || Math.abs(position.coords.longitude) > 180) {
+                    warnings.push('⚠ Invalid coordinates detected — outside valid Earth range.');
+                }
+
+                // 4. Sri Lanka bounding box soft check
+                const latNum = parseFloat(lat);
+                const lngNum = parseFloat(lng);
+                if (latNum < 5.0 || latNum > 10.0 || lngNum < 79.0 || lngNum > 82.0) {
+                    warnings.push('⚠ Coordinates fall outside Sri Lanka. Verify your location.');
+                }
+
+                if (warnings.length > 0) {
+                    setLocationWarning(warnings.join(' | '));
+                }
+
+                // ── Court-evidence GPS metadata ───────────────────────
+                const metadata: Record<string, any> = {
+                    accuracy: accuracy,
+                    altitude: position.coords.altitude,
+                    altitudeAccuracy: position.coords.altitudeAccuracy,
+                    heading: position.coords.heading,
+                    speed: position.coords.speed,
+                    gpsTimestamp: new Date(position.timestamp).toISOString(),
+                    capturedAt: new Date().toISOString(),
+                    deviceUserAgent: navigator.userAgent,
+                    spoofingFlags: warnings.length > 0 ? warnings : [],
+                };
+                setGpsMetadata(metadata);
+
+                console.log('[GPS Evidence]', { lat, lng, ...metadata });
 
                 setFormData(prev => ({
                     ...prev,
@@ -178,8 +306,32 @@ export default function AddFine() {
                 } finally {
                     setIsFetchingAddress(false);
                 }
-            });
-        }
+            },
+
+            // ── Error callback ────────────────────────────────────────
+            (error) => {
+                switch (error.code) {
+                    case error.PERMISSION_DENIED:
+                        setSubmitError('Location permission denied. Please allow GPS access in your browser settings and try again.');
+                        break;
+                    case error.POSITION_UNAVAILABLE:
+                        setSubmitError('GPS position unavailable. Ensure you are outdoors or have a GPS signal.');
+                        break;
+                    case error.TIMEOUT:
+                        setSubmitError('GPS request timed out. Please try again or move to a location with better signal.');
+                        break;
+                    default:
+                        setSubmitError('Unknown GPS error occurred. Please try again.');
+                }
+            },
+
+            // ── GPS options for maximum accuracy ─────────────────────
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,       // 15 seconds max wait
+                maximumAge: 0,        // always get fresh position
+            }
+        );
     };
 
     const handleSubmit = async () => {
@@ -236,6 +388,8 @@ export default function AddFine() {
                 longitude: formData.longitude,
                 location_address: formData.location,
                 description: formData.notes,
+                evidencePhoto: formData.evidencePhoto || undefined,
+                gpsMetadata: gpsMetadata || undefined,
             };
 
             const response = await fetch('/api/police/fines', {
@@ -491,7 +645,7 @@ export default function AddFine() {
                                         latitude: '',
                                         longitude: '',
                                         notes: '',
-                                        evidencePhotos: [],
+                                        evidencePhoto: '',
                                     });
                                 }}
                                 className="flex-1 py-3 bg-blue-950 text-white font-semibold rounded-xl hover:bg-blue-900 transition-colors flex items-center justify-center space-x-2"
@@ -598,8 +752,10 @@ export default function AddFine() {
                                                     value={formData.nicNumber}
                                                     onChange={(e) => setFormData({ ...formData, nicNumber: e.target.value })}
                                                     placeholder="200012345678"
-                                                    className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all"
+                                                    className={`w-full px-4 py-3 bg-blue-50 border-2 rounded-xl text-blue-950 placeholder-blue-800/40 focus:bg-white focus:outline-none transition-all ${errors.nic ? 'border-red-500' : 'border-transparent focus:border-blue-950'
+                                                        }`}
                                                 />
+                                                {errors.nic && <span className="text-red-500 text-sm mt-1 block">{errors.nic}</span>}
                                             </div>
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">License Number *</label>
@@ -608,8 +764,10 @@ export default function AddFine() {
                                                     value={formData.licenseNumber}
                                                     onChange={(e) => setFormData({ ...formData, licenseNumber: e.target.value })}
                                                     placeholder="B1234567"
-                                                    className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all"
+                                                    className={`w-full px-4 py-3 bg-blue-50 border-2 rounded-xl text-blue-950 placeholder-blue-800/40 focus:bg-white focus:outline-none transition-all ${errors.licenseNumber ? 'border-red-500' : 'border-transparent focus:border-blue-950'
+                                                        }`}
                                                 />
+                                                {errors.licenseNumber && <span className="text-red-500 text-sm mt-1 block">{errors.licenseNumber}</span>}
                                             </div>
                                         </div>
 
@@ -621,8 +779,10 @@ export default function AddFine() {
                                                     value={formData.vehicleNumber}
                                                     onChange={(e) => setFormData({ ...formData, vehicleNumber: e.target.value.toUpperCase() })}
                                                     placeholder="CAB-1234"
-                                                    className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all uppercase"
+                                                    className={`w-full px-4 py-3 bg-blue-50 border-2 rounded-xl text-blue-950 placeholder-blue-800/40 focus:bg-white focus:outline-none transition-all uppercase ${errors.vehicleNumber ? 'border-red-500' : 'border-transparent focus:border-blue-950'
+                                                        }`}
                                                 />
+                                                {errors.vehicleNumber && <span className="text-red-500 text-sm mt-1 block">{errors.vehicleNumber}</span>}
                                             </div>
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">Vehicle Type *</label>
@@ -646,8 +806,10 @@ export default function AddFine() {
                                                 value={formData.driverName}
                                                 onChange={(e) => setFormData({ ...formData, driverName: e.target.value })}
                                                 placeholder="Full name as per license"
-                                                className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all"
+                                                className={`w-full px-4 py-3 bg-blue-50 border-2 rounded-xl text-blue-950 placeholder-blue-800/40 focus:bg-white focus:outline-none transition-all ${errors.driverName ? 'border-red-500' : 'border-transparent focus:border-blue-950'
+                                                    }`}
                                             />
+                                            {errors.driverName && <span className="text-red-500 text-sm mt-1 block">{errors.driverName}</span>}
                                         </div>
 
                                         <div className="grid sm:grid-cols-2 gap-4">
@@ -658,8 +820,10 @@ export default function AddFine() {
                                                     value={formData.driverPhone}
                                                     onChange={(e) => setFormData({ ...formData, driverPhone: e.target.value })}
                                                     placeholder="07X XXX XXXX"
-                                                    className="w-full px-4 py-3 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 placeholder-blue-800/40 focus:border-blue-950 focus:bg-white focus:outline-none transition-all"
+                                                    className={`w-full px-4 py-3 bg-blue-50 border-2 rounded-xl text-blue-950 placeholder-blue-800/40 focus:bg-white focus:outline-none transition-all ${errors.phoneNumber ? 'border-red-500' : 'border-transparent focus:border-blue-950'
+                                                        }`}
                                                 />
+                                                {errors.phoneNumber && <span className="text-red-500 text-sm mt-1 block">{errors.phoneNumber}</span>}
                                             </div>
                                             <div>
                                                 <label className="block text-sm font-semibold text-blue-950 mb-2">Address</label>
@@ -820,6 +984,33 @@ export default function AddFine() {
                                             <span>📍 Get Current Location</span>
                                         </button>
 
+                                        {/* GPS Warning Banner */}
+                                        {locationWarning && (
+                                            <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs">
+                                                <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                                </svg>
+                                                <p>{locationWarning}</p>
+                                            </div>
+                                        )}
+
+                                        {/* GPS Evidence Metadata Badge */}
+                                        {gpsMetadata && formData.latitude && formData.longitude && (
+                                            <div className="flex items-center gap-3 text-xs text-gray-500 px-1">
+                                                <span className="flex items-center gap-1">
+                                                    🎯 Accuracy: <strong className={gpsMetadata.accuracy <= 50 ? 'text-green-700' : 'text-amber-700'}>{gpsMetadata.accuracy?.toFixed(1)}m</strong>
+                                                </span>
+                                                <span>|</span>
+                                                <span>🕐 {new Date(gpsMetadata.capturedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                                                {gpsMetadata.speed != null && gpsMetadata.speed > 0 && (
+                                                    <>
+                                                        <span>|</span>
+                                                        <span>🚗 {(gpsMetadata.speed * 3.6).toFixed(1)} km/h</span>
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
+
                                         {/* Location Display Card */}
                                         {formData.latitude && formData.longitude && (
                                             <div className="bg-green-50 border-2 border-green-200 rounded-xl p-4">
@@ -873,15 +1064,51 @@ export default function AddFine() {
 
                                         {/* Evidence Upload */}
                                         <div>
-                                            <label className="block text-sm font-semibold text-blue-950 mb-2">Evidence Photos (Optional)</label>
+                                            <label className="block text-sm font-semibold text-blue-950 mb-2">Evidence Photo (Optional)</label>
                                             <div className="border-2 border-dashed border-blue-200 rounded-xl p-6 text-center hover:border-blue-400 transition-colors">
                                                 <svg className="w-10 h-10 text-blue-800/40 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
                                                 </svg>
-                                                <p className="text-blue-800/60 text-sm">Tap to capture or upload photos</p>
-                                                <input type="file" accept="image/*" multiple className="hidden" />
+                                                <p className="text-blue-800/60 text-sm mb-3">Tap to capture or upload a photo</p>
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    capture="environment"
+                                                    onChange={handleEvidencePhoto}
+                                                    className="block w-full text-sm text-blue-800/60 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-950 file:text-white hover:file:bg-blue-900 file:cursor-pointer file:transition-colors"
+                                                />
+                                                <p className="text-xs text-blue-800/40 mt-2">Max 5MB · JPG, PNG, WebP</p>
                                             </div>
+
+                                            {/* Image Preview */}
+                                            {formData.evidencePhoto && (
+                                                <div className="mt-4 relative group">
+                                                    <div className="rounded-xl overflow-hidden border-2 border-blue-200 shadow-sm">
+                                                        <img
+                                                            src={formData.evidencePhoto}
+                                                            alt="Evidence preview"
+                                                            className="w-full max-h-64 object-contain bg-gray-50"
+                                                        />
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setFormData(prev => ({ ...prev, evidencePhoto: '' }))}
+                                                        className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg hover:bg-red-600"
+                                                        title="Remove photo"
+                                                    >
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                                        </svg>
+                                                    </button>
+                                                    <div className="mt-2 flex items-center space-x-2">
+                                                        <svg className="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                                        </svg>
+                                                        <span className="text-sm text-green-700 font-medium">Photo attached</span>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 )}
@@ -1024,7 +1251,7 @@ export default function AddFine() {
 
                                     {step < 4 ? (
                                         <button
-                                            onClick={() => setStep(step + 1)}
+                                            onClick={handleContinue}
                                             disabled={(step === 1 && (!formData.nicNumber || !formData.vehicleNumber || !formData.driverName || !formData.driverPhone)) ||
                                                 (step === 2 && formData.violations.length === 0) ||
                                                 (step === 3 && !formData.location)}

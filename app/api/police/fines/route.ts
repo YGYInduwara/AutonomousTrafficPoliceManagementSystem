@@ -111,6 +111,8 @@ export async function POST(request: NextRequest) {
       longitude,
       location_address,
       description,
+      evidencePhoto,
+      gpsMetadata,
     } = body;
 
     // Validate required fields
@@ -166,6 +168,8 @@ export async function POST(request: NextRequest) {
       longitude: lng,
       location_address: location_address || undefined,
       description: description || undefined,
+      evidencePhoto: evidencePhoto || undefined,
+      gpsMetadata: gpsMetadata || undefined,
     });
 
     await fine.save();

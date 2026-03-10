@@ -20,6 +20,8 @@ export interface IFine extends Document {
   paid_at?: Date;
   payment_method?: string;
   notes?: string;
+  evidencePhoto?: string;
+  gpsMetadata?: Record<string, any>;
   is_deleted?: boolean;
   deleted_at?: Date;
   deletion_reason?: string;
@@ -116,6 +118,15 @@ const FineSchema = new Schema<IFine>(
     },
     notes: {
       type: String,
+      default: undefined,
+    },
+    evidencePhoto: {
+      type: String,
+      required: false,
+      default: undefined,
+    },
+    gpsMetadata: {
+      type: Schema.Types.Mixed,
       default: undefined,
     },
     is_deleted: {

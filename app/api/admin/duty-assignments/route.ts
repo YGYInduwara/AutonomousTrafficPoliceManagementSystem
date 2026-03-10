@@ -22,7 +22,6 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     const assignments = await DutyAssignment.find()
-      .populate('officer_id', 'name email phone')
       .sort({ createdAt: -1 });
 
     return NextResponse.json({
@@ -106,9 +105,8 @@ export async function POST(req: NextRequest) {
       minute: '2-digit',
     });
 
-    const smsMessage = `DUTY ASSIGNMENT:\nLocation: ${duty_location}\nStart: ${dutyStartFormatted}\nEnd: ${dutyEndFormatted}${
-      isHighRiskArea ? `\nHIGH-RISK AREA (${finesInArea} fines recorded)` : ''
-    }`;
+    const smsMessage = `DUTY ASSIGNMENT:\nLocation: ${duty_location}\nStart: ${dutyStartFormatted}\nEnd: ${dutyEndFormatted}${isHighRiskArea ? `\nHIGH-RISK AREA (${finesInArea} fines recorded)` : ''
+      }`;
 
     // Create duty assignment
     const assignment = new DutyAssignment({

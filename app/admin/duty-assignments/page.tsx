@@ -22,6 +22,8 @@ interface DutyRecord {
   locationName: string;
   patrolRadius: number;
   timeWindow: string;
+  time?: string;
+  assignedDate?: string;
   createdAt?: string;
 }
 
@@ -176,6 +178,53 @@ export default function DutyAssignmentsPage() {
         minute: '2-digit',
       })
       : '—';
+
+  /**
+   * Format time for display in AM/PM range.
+   * Handles: AM/PM strings (pass-through), raw numbers (legacy), empty values.
+   */
+  const formatTime = (timeVal?: string | number): string => {
+    if (!timeVal) return '-';
+    // Already formatted AM/PM string (e.g. "02:00 PM - 03:00 PM")
+    if (typeof timeVal === 'string' && (timeVal.includes('AM') || timeVal.includes('PM'))) {
+      return timeVal;
+    }
+    // Raw hour number from older records (e.g. 14 or "14")
+    const hour = parseInt(String(timeVal));
+    if (isNaN(hour)) return String(timeVal);
+    const startAmPm = hour >= 12 ? 'PM' : 'AM';
+    const endHour = (hour + 1) % 24;
+    const endAmPm = endHour >= 12 ? 'PM' : 'AM';
+    const formattedStart = hour % 12 || 12;
+    const formattedEnd = endHour % 12 || 12;
+    return `${String(formattedStart).padStart(2, '0')}:00 ${startAmPm} - ${String(formattedEnd).padStart(2, '0')}:00 ${endAmPm}`;
+  };
+
+  /**
+   * Convert a 24h time string like "01:00" to "01:00 AM".
+   */
+  const to12h = (t: string): string => {
+    const hour = parseInt(t.split(':')[0]);
+    if (isNaN(hour)) return t;
+    const period = hour >= 12 ? 'PM' : 'AM';
+    const h12 = hour % 12 || 12;
+    return `${String(h12).padStart(2, '0')}:00 ${period}`;
+  };
+
+  /**
+   * Format a 24h time window to 12h AM/PM.
+   * "01:00 – 02:00" → "01:00 AM – 02:00 AM"
+   * Already AM/PM? Pass through.
+   */
+  const formatTimeWindow = (tw?: string): string => {
+    if (!tw) return '-';
+    if (tw.includes('AM') || tw.includes('PM')) return tw;
+    const parts = tw.split(/\s*[–-]\s*/);
+    if (parts.length === 2) {
+      return `${to12h(parts[0].trim())} – ${to12h(parts[1].trim())}`;
+    }
+    return to12h(tw);
+  };
 
   /* ───── Auth loading ───── */
   if (authLoading) {
@@ -332,13 +381,17 @@ export default function DutyAssignmentsPage() {
                   Live Patrol Zone Map
                 </h2>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Red circles = 500m patrol radius · Click markers for zone details
+                  Road networks = actual streets within 500m · Click markers for zone details
                 </p>
               </div>
               <div className="hidden sm:flex items-center gap-4 text-xs text-gray-500">
                 <span className="flex items-center gap-1.5">
-                  <span className="inline-block w-3 h-3 rounded-full bg-red-400/40 border border-red-400" />
-                  Patrol Zone
+                  <span className="inline-block w-8 h-0.5 bg-red-500 rounded" />
+                  Road Network
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block w-3 h-3 rounded-full border border-dashed border-red-300 bg-red-100/30" />
+                  500m Boundary
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block w-3 h-3 rounded-full bg-blue-600" />
@@ -367,7 +420,7 @@ export default function DutyAssignmentsPage() {
                   </div>
                   <h3 className="text-lg font-bold text-gray-800 mb-1">No Patrol Zones</h3>
                   <p className="text-sm text-gray-500">
-                    Click <span className="font-semibold text-blue-950">Run K-Means Assignment</span> to generate patrol zones and visualize them here.
+                    Click <span className="font-semibold text-blue-950">Diutes Assignment</span> to generate patrol zones and visualize them here.
                   </p>
                 </div>
               </div>
@@ -384,7 +437,7 @@ export default function DutyAssignmentsPage() {
               <div>
                 <h2 className="text-lg font-bold text-blue-950">Duty Log</h2>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  All patrol zone assignments — most recent first
+                  All patrol zone assignments most recent first
                 </p>
               </div>
               <Link
@@ -439,7 +492,9 @@ export default function DutyAssignmentsPage() {
                         <tr key={d._id || idx} className="hover:bg-blue-50/40 transition-colors duration-150">
                           {/* Date */}
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <p className="font-medium text-gray-900 text-xs">{formatDate(d.createdAt)}</p>
+                            <p className="font-medium text-gray-900 text-xs">
+                              {d.assignedDate || formatDate(d.createdAt)}
+                            </p>
                           </td>
 
                           {/* Location */}
@@ -479,7 +534,7 @@ export default function DutyAssignmentsPage() {
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                               </svg>
-                              {d.timeWindow || 'N/A'}
+                              {formatTime(d.time) !== '-' ? formatTime(d.time) : formatTimeWindow(d.timeWindow)}
                             </span>
                           </td>
 
