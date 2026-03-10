@@ -32,6 +32,27 @@ interface Officer {
   role: string;
 }
 
+interface RankedOfficer {
+  _id: string;
+  name: string;
+  phone: string;
+  branch: string;
+  distance_km: number | null;
+  has_history: boolean;
+}
+
+interface KMeansCluster {
+  cluster_id: number;
+  center_lat: number;
+  center_lng: number;
+  fine_count: number;
+  high_risk: boolean;
+  radius_km: number;
+  location_label: string;
+  suggested_officer_count: number;
+  nearest_officers: RankedOfficer[];
+}
+
 export default function DutyAssignmentsPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
@@ -43,6 +64,21 @@ export default function DutyAssignmentsPage() {
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState<'success' | 'error'>('');
   const [showForm, setShowForm] = useState(false);
+
+  // K-Means state
+  const [showKMeans, setShowKMeans] = useState(false);
+  const [kValue, setKValue] = useState(3);
+  const [kmDays, setKmDays] = useState(90);
+  const [kmeansLoading, setKmeansLoading] = useState(false);
+  const [kmeansClusters, setKmeansClusters] = useState<KMeansCluster[]>([]);
+  const [kmeansTotal, setKmeansTotal] = useState(0);
+  // clusterOfficers: Record<clusterId, string[]> — one entry per officer slot
+  const [clusterOfficers, setClusterOfficers] = useState<Record<number, string[]>>({});
+  // clusterSlotCounts: Record<clusterId, number> — how many slots admin wants
+  const [clusterSlotCounts, setClusterSlotCounts] = useState<Record<number, number>>({});
+  const [kmStartTime, setKmStartTime] = useState('');
+  const [kmEndTime, setKmEndTime] = useState('');
+  const [kmAssigning, setKmAssigning] = useState(false);
 
   const [formData, setFormData] = useState({
     officer_id: '',
@@ -196,6 +232,112 @@ export default function DutyAssignmentsPage() {
     }
   };
 
+  const handleRunKMeans = async () => {
+    setKmeansLoading(true);
+    setKmeansClusters([]);
+    setClusterOfficers({});
+    setClusterSlotCounts({});
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(
+        `/api/admin/duty-assignments/kmeans?k=${kValue}&days=${kmDays}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to run K-Means');
+      if (data.clusters.length === 0) {
+        showMessage(data.message || 'No location data found for the selected period.', 'error');
+      } else {
+        const clusters: KMeansCluster[] = data.clusters;
+        setKmeansClusters(clusters);
+        setKmeansTotal(data.total_fines_analyzed);
+
+        // Initialise slot counts from suggested_officer_count
+        const initSlots: Record<number, number> = {};
+        // Pre-fill officer slots with the nearest ranked officers
+        const initOfficers: Record<number, string[]> = {};
+        clusters.forEach((c) => {
+          const n = c.suggested_officer_count;
+          initSlots[c.cluster_id] = n;
+          initOfficers[c.cluster_id] = Array.from({ length: n }, (_, i) =>
+            c.nearest_officers[i]?._id ?? ''
+          );
+        });
+        setClusterSlotCounts(initSlots);
+        setClusterOfficers(initOfficers);
+      }
+    } catch (err: any) {
+      showMessage(err.message || 'K-Means analysis failed', 'error');
+    } finally {
+      setKmeansLoading(false);
+    }
+  };
+
+  const handleKMeansAssignAll = async () => {
+    if (!kmStartTime || !kmEndTime) {
+      showMessage('Please set duty start and end times', 'error');
+      return;
+    }
+
+    // Collect all (clusterId, officerId) pairs, skip empty slots
+    const pairs: { cluster: KMeansCluster; officerId: string }[] = [];
+    for (const cluster of kmeansClusters) {
+      const slots = clusterOfficers[cluster.cluster_id] ?? [];
+      const filled = slots.filter(Boolean);
+      if (filled.length === 0) {
+        showMessage(`Zone ${cluster.cluster_id + 1} has no officers assigned`, 'error');
+        return;
+      }
+      filled.forEach((oid) => pairs.push({ cluster, officerId: oid }));
+    }
+
+    setKmAssigning(true);
+    const token = localStorage.getItem('token');
+    let created = 0;
+    let failed = 0;
+
+    for (const { cluster, officerId } of pairs) {
+      try {
+        const res = await fetch('/api/admin/duty-assignments', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            officer_id: officerId,
+            duty_location: cluster.location_label,
+            latitude: cluster.center_lat.toString(),
+            longitude: cluster.center_lng.toString(),
+            duty_start_time: kmStartTime,
+            duty_end_time: kmEndTime,
+          }),
+        });
+        const d = await res.json();
+        if (res.ok) {
+          setAssignments((prev) => [d.assignment, ...prev]);
+          created++;
+        } else {
+          failed++;
+        }
+      } catch {
+        failed++;
+      }
+    }
+
+    setKmAssigning(false);
+    showMessage(
+      `${created} assignment${created !== 1 ? 's' : ''} created${failed > 0 ? `, ${failed} failed` : ''}`,
+      created > 0 ? 'success' : 'error'
+    );
+    if (failed === 0) {
+      setShowKMeans(false);
+      setKmeansClusters([]);
+      setClusterOfficers({});
+      setClusterSlotCounts({});
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -272,13 +414,22 @@ export default function DutyAssignmentsPage() {
             </div>
           )}
 
-          {/* Create Button */}
-          <div className="mb-8">
+          {/* Action Buttons */}
+          <div className="mb-8 flex flex-wrap gap-3">
             <button
-              onClick={() => setShowForm(!showForm)}
+              onClick={() => { setShowForm(!showForm); setShowKMeans(false); }}
               className="px-6 py-3 bg-blue-950 text-white rounded-lg hover:bg-blue-800 transition font-semibold"
             >
               {showForm ? '✕ Cancel' : '+ Create New Assignment'}
+            </button>
+            <button
+              onClick={() => { setShowKMeans(!showKMeans); setShowForm(false); }}
+              className="px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-semibold flex items-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+              </svg>
+              {showKMeans ? '✕ Close K-Means' : 'K-Means Auto Assign'}
             </button>
           </div>
 
@@ -381,6 +532,239 @@ export default function DutyAssignmentsPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          )}
+
+          {/* K-Means Panel */}
+          {showKMeans && (
+            <div className="bg-white rounded-lg shadow-lg p-6 md:p-8 mb-8">
+              <h2 className="text-2xl font-bold text-blue-950 mb-2">K-Means Hotspot Auto Assign</h2>
+              <p className="text-gray-500 text-sm mb-6">
+                Clusters fine locations using the K-Means++ algorithm to identify high-density patrol zones, then lets you assign officers to each zone in one step.
+              </p>
+
+              {/* Config row */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                <div>
+                  <label className="block text-sm font-semibold text-blue-950 mb-1">
+                    Number of Zones (K)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={kValue}
+                    onChange={(e) => setKValue(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">How many patrol clusters to create</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-blue-950 mb-1">
+                    Analysis Period (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={kmDays}
+                    onChange={(e) => setKmDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 90)))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Look back N days for fine records</p>
+                </div>
+                <div className="flex items-end">
+                  <button
+                    onClick={handleRunKMeans}
+                    disabled={kmeansLoading}
+                    className="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {kmeansLoading ? (
+                      <>
+                        <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        Analyzing…
+                      </>
+                    ) : (
+                      'Analyze Hotspots'
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Cluster results */}
+              {kmeansClusters.length > 0 && (
+                <>
+                  <div className="mb-4 flex items-center gap-3">
+                    <span className="text-sm text-gray-600">
+                      {kmeansClusters.length} zone{kmeansClusters.length > 1 ? 's' : ''} identified from{' '}
+                      <strong>{kmeansTotal}</strong> fine location{kmeansTotal > 1 ? 's' : ''}
+                    </span>
+                  </div>
+
+                  {/* Global time inputs */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                    <div>
+                      <label className="block text-sm font-semibold text-blue-950 mb-1">Duty Start Time *</label>
+                      <input
+                        type="datetime-local"
+                        value={kmStartTime}
+                        onChange={(e) => setKmStartTime(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-blue-950 mb-1">Duty End Time *</label>
+                      <input
+                        type="datetime-local"
+                        value={kmEndTime}
+                        onChange={(e) => setKmEndTime(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Cluster cards */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
+                    {kmeansClusters.map((cluster) => {
+                      const cid       = cluster.cluster_id;
+                      const slotCount = clusterSlotCounts[cid] ?? cluster.suggested_officer_count;
+                      const slots     = clusterOfficers[cid] ?? [];
+
+                      const setSlot = (slotIdx: number, officerId: string) => {
+                        setClusterOfficers((prev) => {
+                          const arr = [...(prev[cid] ?? [])];
+                          arr[slotIdx] = officerId;
+                          return { ...prev, [cid]: arr };
+                        });
+                      };
+
+                      const addSlot = () => {
+                        setClusterSlotCounts((prev) => ({ ...prev, [cid]: slotCount + 1 }));
+                        setClusterOfficers((prev) => ({ ...prev, [cid]: [...(prev[cid] ?? []), ''] }));
+                      };
+
+                      const removeSlot = (slotIdx: number) => {
+                        if (slotCount <= 1) return;
+                        setClusterSlotCounts((prev) => ({ ...prev, [cid]: slotCount - 1 }));
+                        setClusterOfficers((prev) => {
+                          const arr = [...(prev[cid] ?? [])];
+                          arr.splice(slotIdx, 1);
+                          return { ...prev, [cid]: arr };
+                        });
+                      };
+
+                      return (
+                        <div
+                          key={cid}
+                          className={`rounded-lg border p-4 ${
+                            cluster.high_risk ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-gray-50'
+                          }`}
+                        >
+                          {/* Zone header */}
+                          <div className="flex items-center justify-between mb-2">
+                            <h3 className="font-bold text-blue-950 text-sm">Zone {cid + 1}</h3>
+                            <span
+                              className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                                cluster.high_risk ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'
+                              }`}
+                            >
+                              {cluster.high_risk ? 'HIGH RISK' : 'Normal'}
+                            </span>
+                          </div>
+
+                          {/* Stats */}
+                          <div className="text-xs text-gray-600 space-y-0.5 mb-3">
+                            <p>
+                              <span className="font-semibold text-blue-900">{cluster.fine_count}</span> fines &nbsp;|&nbsp;
+                              radius <span className="font-medium">{cluster.radius_km} km</span>
+                            </p>
+                            <p className="font-mono text-gray-400">
+                              {cluster.center_lat.toFixed(5)}, {cluster.center_lng.toFixed(5)}
+                            </p>
+                            <p className="text-indigo-700 font-semibold">
+                              Suggested: {cluster.suggested_officer_count} officer{cluster.suggested_officer_count > 1 ? 's' : ''}
+                            </p>
+                          </div>
+
+                          {/* Officer slots */}
+                          <div className="space-y-2 mb-2">
+                            {Array.from({ length: slotCount }).map((_, slotIdx) => {
+                              const selectedId = slots[slotIdx] ?? '';
+                              return (
+                                <div key={slotIdx} className="flex items-center gap-1">
+                                  <select
+                                    value={selectedId}
+                                    onChange={(e) => setSlot(slotIdx, e.target.value)}
+                                    className="flex-1 text-xs px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 bg-white"
+                                  >
+                                    <option value="">— Officer {slotIdx + 1} —</option>
+                                    {cluster.nearest_officers.map((o) => (
+                                      <option key={o._id} value={o._id}>
+                                        {o.name}
+                                        {o.branch ? ` · ${o.branch}` : ''}
+                                        {o.has_history && o.distance_km !== null
+                                          ? ` (~${o.distance_km} km)`
+                                          : ''}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  {slotCount > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => removeSlot(slotIdx)}
+                                      className="text-red-500 hover:text-red-700 text-lg leading-none px-1"
+                                      title="Remove slot"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {/* Add officer slot */}
+                          <button
+                            type="button"
+                            onClick={addSlot}
+                            className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold"
+                          >
+                            + Add officer
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Summary + Assign all button */}
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div className="text-sm text-gray-600">
+                      Total assignments to create:{' '}
+                      <strong className="text-blue-950">
+                        {kmeansClusters.reduce(
+                          (sum, c) =>
+                            sum + (clusterOfficers[c.cluster_id] ?? []).filter(Boolean).length,
+                          0
+                        )}
+                      </strong>
+                    </div>
+                    <button
+                      onClick={handleKMeansAssignAll}
+                      disabled={kmAssigning}
+                      className="px-8 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-semibold disabled:opacity-50 flex items-center gap-2"
+                    >
+                      {kmAssigning ? (
+                        <>
+                          <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          Creating assignments…
+                        </>
+                      ) : (
+                        'Create All Assignments & Send SMS'
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
