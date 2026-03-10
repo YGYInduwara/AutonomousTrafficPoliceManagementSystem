@@ -291,7 +291,7 @@ export default function PoliceDashboard() {
     router.push('/login');
   };
 
-  // ── GPS location helper ──────────────────────────────────────────────────
+  //  GPS location helper 
   const handleGetLocation = () => {
     if (!navigator.geolocation) {
       setGpsError('Geolocation is not supported by this browser.');
@@ -347,7 +347,7 @@ export default function PoliceDashboard() {
     const PAGE_W = 210;
     const MARGIN = 14;
 
-    // ── Header bar ──────────────────────────────────────────────
+    //  Header bar 
     doc.setFillColor(10, 25, 70);
     doc.rect(0, 0, PAGE_W, 28, 'F');
 
@@ -362,7 +362,7 @@ export default function PoliceDashboard() {
     doc.setFontSize(8);
     doc.text(`Issued: ${dateStr}  ${timeStr}`, PAGE_W / 2, 24, { align: 'center' });
 
-    // ── Fine Reference box ───────────────────────────────────────
+    //  Fine Reference box 
     doc.setFillColor(230, 235, 255);
     doc.roundedRect(MARGIN, 32, PAGE_W - MARGIN * 2, 14, 3, 3, 'F');
     doc.setTextColor(10, 25, 70);
@@ -377,7 +377,7 @@ export default function PoliceDashboard() {
 
     let y = 52;
 
-    // ── Driver Details ───────────────────────────────────────────
+    // Driver Details 
     doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(10, 25, 70);
@@ -403,7 +403,7 @@ export default function PoliceDashboard() {
 
     y = (doc as any).lastAutoTable.finalY + 5;
 
-    // ── Violation Details ────────────────────────────────────────
+    //  Violation Details 
     doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(10, 25, 70);
@@ -431,7 +431,7 @@ export default function PoliceDashboard() {
 
     y = (doc as any).lastAutoTable.finalY + 5;
 
-    // ── Location Details ─────────────────────────────────────────
+    // Location Details 
     doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(10, 25, 70);
@@ -459,7 +459,7 @@ export default function PoliceDashboard() {
 
     y = (doc as any).lastAutoTable.finalY + 5;
 
-    // ── Issuing Officer ──────────────────────────────────────────
+    // Issuing Officer 
     if (user) {
       doc.setFontSize(9);
       doc.setFont('helvetica', 'bold');
