@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import Link from 'next/link';
 import ChatBubble from './components/ChatBubble';
 import SpeakerSelector from './components/SpeakerSelector';
 import LanguageToggle from './components/LanguageToggle';
@@ -24,13 +25,18 @@ export default function PoliceEntryPage() {
   const [isRecording, setIsRecording] = useState(false);
   const [conversation, setConversation] = useState<ConversationMessage[]>([]);
   const [isSaving, setIsSaving] = useState(false);
-  const [sessionId] = useState(() => `PE-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`);
+  const [sessionId, setSessionId] = useState('');
   const [interimText, setInterimText] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
   const activeSpeakerRef = useRef(activeSpeaker);
   const languageRef = useRef(language);
+
+  // Generate sessionId on mount only (avoids SSR/client mismatch)
+  useEffect(() => {
+    setSessionId(`PE-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`);
+  }, []);
 
   // Keep refs in sync
   useEffect(() => {
@@ -197,8 +203,8 @@ export default function PoliceEntryPage() {
     }
   };
 
-  const handleExportPdf = () => {
-    exportToPdf({
+  const handleExportPdf = async () => {
+    await exportToPdf({
       conversation,
       officerName: officerName || 'Unknown Officer',
       caseNumber,
@@ -246,7 +252,13 @@ export default function PoliceEntryPage() {
             <h1 className="text-lg font-bold">Police Entry Recorder</h1>
             <p className="text-xs text-gray-400">Speech-to-text inquiry recording system</p>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-3">
+            <Link
+              href="/police-entry/history"
+              className="flex items-center gap-1.5 px-3 py-2 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-medium transition-colors"
+            >
+              📋 Saved Entries
+            </Link>
             <LanguageToggle language={language} onToggle={handleLanguageChange} />
           </div>
         </div>

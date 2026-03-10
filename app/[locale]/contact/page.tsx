@@ -37,7 +37,7 @@ export default function ContactPage() {
               </div>
             </Link>
             <div className="hidden lg:flex items-center space-x-8">
-              {[{ label: 'Home', href: '/' }, { label: 'About', href: '/about' }, { label: 'Contact', href: '/contact' }].map((item) => (
+              {[{ label: 'Home', href: '/' }, { label: 'AI Chatbot', href: '/en/ai-chatbot' }, { label: 'About', href: '/about' }, { label: 'Contact', href: '/contact' }].map((item) => (
                 <Link key={item.label} href={item.href} className={`text-sm font-medium transition-colors ${item.href === '/contact' ? 'text-white' : 'text-blue-200/70 hover:text-white'}`}>
                   {item.label}
                 </Link>

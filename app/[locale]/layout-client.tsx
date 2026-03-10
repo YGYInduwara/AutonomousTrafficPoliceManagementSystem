@@ -1,6 +1,6 @@
 'use client'
 
-import { ReactNode } from 'react'
+import { ReactNode, useState, useEffect } from 'react'
 import { NextIntlClientProvider } from 'next-intl'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
@@ -12,32 +12,32 @@ type LocaleLayoutClientProps = {
   messages: Record<string, any>
 }
 
+function shouldHideChrome(path: string | null): boolean {
+  if (!path) return false
+  const segments = [
+    '/signin', '/signup', '/login', '/register',
+    '/dashboard', '/add-fine', '/calculator', '/verify',
+    '/profile', '/records', '/marketplace', '/vault',
+    '/payments', '/fines', '/locations', '/policemans',
+    '/analytics', '/ai-chatbot', '/traffic', '/police-entry',
+  ]
+  return segments.some((s) => path.includes(s))
+}
+
 export default function LocaleLayoutClient({
   children,
   locale,
   messages,
 }: LocaleLayoutClientProps) {
   const pathname = usePathname()
+  const [mounted, setMounted] = useState(false)
 
-  // Hide header and footer on auth/dashboard pages
-  const isAuthPage =
-    pathname?.includes('/signin') ||
-    pathname?.includes('/signup') ||
-    pathname?.includes('/login') ||
-    pathname?.includes('/register') ||
-    pathname?.includes('/dashboard') ||
-    pathname?.includes('/add-fine') ||
-    pathname?.includes('/calculator') ||
-    pathname?.includes('/verify') ||
-    pathname?.includes('/profile') ||
-    pathname?.includes('/records') ||
-    pathname?.includes('/marketplace') ||
-    pathname?.includes('/vault') ||
-    pathname?.includes('/payments') ||
-    pathname?.includes('/fines') ||
-    pathname?.includes('/locations') ||
-    pathname?.includes('/policemans') ||
-    pathname?.includes('/analytics')
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  // Until client mounts, hide header/footer to avoid hydration mismatch
+  const isAuthPage = mounted ? shouldHideChrome(pathname) : true
 
   return (
     <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Colombo">

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 interface ConversationMessage {
   speaker: string;
@@ -18,71 +19,91 @@ interface ConversationExportProps {
   sessionId: string;
 }
 
-export function exportToPdf({
+export async function exportToPdf({
   conversation,
   officerName,
   caseNumber,
   location,
   sessionId,
 }: ConversationExportProps) {
-  const doc = new jsPDF();
-  const pageWidth = doc.internal.pageSize.getWidth();
+  // Build an off-screen HTML container that the browser will render with proper Unicode / Sinhala glyphs
+  const container = document.createElement('div');
+  container.style.cssText =
+    'position:fixed;left:-9999px;top:0;width:794px;padding:40px 50px;background:#fff;font-family:"Noto Sans Sinhala",sans-serif;color:#000;';
 
-  // Header
-  doc.setFontSize(18);
-  doc.setFont('helvetica', 'bold');
-  doc.text('POLICE INQUIRY RECORD', pageWidth / 2, 20, { align: 'center' });
+  const date = new Date().toLocaleDateString();
 
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, 35);
-  doc.text(`Officer: ${officerName}`, 14, 42);
-  if (caseNumber) doc.text(`Case No: ${caseNumber}`, 14, 49);
-  if (location) doc.text(`Location: ${location}`, 14, 56);
-  doc.text(`Session: ${sessionId}`, 14, 63);
+  const rows = conversation
+    .map((msg) => {
+      const label = msg.speaker === 'Speaker 1' ? 'Officer' : 'Civilian';
+      const time = new Date(msg.timestamp).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const bgColor = msg.speaker === 'Speaker 1' ? '#e0edff' : '#e0faf0';
+      return `
+        <div style="margin-bottom:10px;padding:10px 14px;border-radius:8px;background:${bgColor};">
+          <div style="font-weight:700;font-size:12px;margin-bottom:4px;">${label} <span style="font-weight:400;color:#666;">[${time}]</span></div>
+          <div style="font-size:13px;line-height:1.6;white-space:pre-wrap;">${msg.text}</div>
+        </div>`;
+    })
+    .join('');
 
-  // Divider
-  doc.setLineWidth(0.5);
-  doc.line(14, 68, pageWidth - 14, 68);
+  container.innerHTML = `
+    <div style="text-align:center;margin-bottom:24px;">
+      <h1 style="font-size:22px;font-weight:800;margin:0 0 4px;">POLICE INQUIRY RECORD</h1>
+      <p style="font-size:11px;color:#666;margin:0;">පොලිස් විමර්ශන වාර්තාව</p>
+    </div>
+    <div style="font-size:12px;line-height:1.8;margin-bottom:16px;">
+      <div><strong>Date / දිනය:</strong> ${date}</div>
+      <div><strong>Officer / නිලධාරියා:</strong> ${officerName}</div>
+      ${caseNumber ? `<div><strong>Case No / නඩු අංකය:</strong> ${caseNumber}</div>` : ''}
+      ${location ? `<div><strong>Location / ස්ථානය:</strong> ${location}</div>` : ''}
+      <div><strong>Session:</strong> ${sessionId}</div>
+    </div>
+    <hr style="border:none;border-top:1px solid #ccc;margin-bottom:16px;" />
+    ${rows}
+    <div style="margin-top:40px;display:flex;justify-content:space-between;font-size:12px;">
+      <div style="text-align:center;">
+        <div style="border-top:1px solid #000;width:180px;padding-top:6px;">Officer Signature<br/>නිලධාරියාගේ අත්සන</div>
+      </div>
+      <div style="text-align:center;">
+        <div style="border-top:1px solid #000;width:180px;padding-top:6px;">Declarant Signature<br/>ප්‍රකාශකයාගේ අත්සන</div>
+      </div>
+    </div>
+  `;
 
-  // Conversation
-  let y = 78;
-  doc.setFontSize(10);
+  document.body.appendChild(container);
 
-  conversation.forEach((msg) => {
-    if (y > 270) {
-      doc.addPage();
-      y = 20;
-    }
-
-    const speakerLabel = msg.speaker === 'Speaker 1' ? 'Officer' : 'Civilian';
-    const time = new Date(msg.timestamp).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
+  try {
+    const canvas = await html2canvas(container, {
+      scale: 2,
+      useCORS: true,
+      logging: false,
     });
 
-    doc.setFont('helvetica', 'bold');
-    doc.text(`${speakerLabel} [${time}]:`, 14, y);
-    y += 6;
+    const imgWidth = 210; // A4 mm
+    const pageHeight = 297;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    const doc = new jsPDF('p', 'mm', 'a4');
 
-    doc.setFont('helvetica', 'normal');
-    const lines = doc.splitTextToSize(msg.text, pageWidth - 28);
-    doc.text(lines, 14, y);
-    y += lines.length * 5 + 6;
-  });
+    let heightLeft = imgHeight;
+    let position = 0;
 
-  // Signature lines
-  y += 15;
-  if (y > 250) {
-    doc.addPage();
-    y = 30;
+    doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+
+    while (heightLeft > 0) {
+      position -= pageHeight;
+      doc.addPage();
+      doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+    }
+
+    doc.save(`police-entry-${sessionId}.pdf`);
+  } finally {
+    document.body.removeChild(container);
   }
-  doc.line(14, y, 80, y);
-  doc.text('Officer Signature', 14, y + 6);
-  doc.line(pageWidth - 80, y, pageWidth - 14, y);
-  doc.text('Declarant Signature', pageWidth - 80, y + 6);
-
-  doc.save(`police-entry-${sessionId}.pdf`);
 }
 
 export function printConversation() {

@@ -27,6 +27,7 @@ export default function LocaleHomePage() {
               {[
                 { label: 'Services', href: '#services' },
                 { label: 'Portals',  href: '#portals' },
+                { label: 'AI Chatbot', href: '/en/ai-chatbot' },
                 { label: 'About',    href: '/about' },
                 { label: 'Contact',  href: '/contact' },
               ].map((item) => (
