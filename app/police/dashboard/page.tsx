@@ -487,13 +487,13 @@ export default function PoliceDashboard() {
     }
 
     // ── Warning banner ───────────────────────────────────────────
-    if (apiRes.warning?.triggered) {
+    if (apiRes.sms?.warningSent) {
       doc.setFillColor(254, 243, 199);
       doc.roundedRect(MARGIN, y, PAGE_W - MARGIN * 2, 10, 2, 2, 'F');
       doc.setTextColor(146, 64, 14);
       doc.setFontSize(8.5);
       doc.setFont('helvetica', 'bold');
-      doc.text(`⚠  WARNING: Driver has ${apiRes.warning.incidentCount} incidents this month. Warning SMS sent.`, PAGE_W / 2, y + 6.5, { align: 'center' });
+      doc.text(`⚠  WARNING: Driver has ${apiRes.sms.totalFines} fines on record. Warning SMS sent.`, PAGE_W / 2, y + 6.5, { align: 'center' });
       y += 14;
     }
 

@@ -240,13 +240,15 @@ export async function POST(request: NextRequest) {
       // Don't fail the fine creation if vault creation fails
     }
 
-    // Check for incident warning (3 incidents in same month)
-    const warningResult = await checkAndSendIncidentWarning(
-      nic,
+    // Send fine-issued SMS notification + repeat-offender warning if needed
+    const smsResult = await checkAndSendIncidentWarning(
+      normalizeNIC(nic),
       phone,
       driver_name,
       violationName,
-      vehicle_number
+      vehicle_number,
+      String(fine._id),
+      Number(calculatedFineAmount),
     );
 
     return NextResponse.json(
@@ -256,17 +258,11 @@ export async function POST(request: NextRequest) {
         message: 'Fine recorded successfully',
         fine: fine,
         vault: vaultData,
-        warning: warningResult.warned
-          ? {
-              triggered: true,
-              incidentCount: warningResult.count,
-              message:
-                'Warning SMS sent to driver for 3rd incident this month',
-            }
-          : {
-              triggered: false,
-              incidentCount: warningResult.count,
-            },
+        sms: {
+          notificationSent: smsResult.notificationSent,
+          warningSent:      smsResult.warningSent,
+          totalFines:       smsResult.totalFines,
+        },
       },
       { status: 201 }
     );
