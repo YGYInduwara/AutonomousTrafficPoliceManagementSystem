@@ -116,6 +116,21 @@ export function validateVehicleNumber(num: string): string | null {
   return null;
 }
 
+// ── Sri Lanka Driving Licence Number ──────────────────────────────────────
+
+/**
+ * Sri Lanka driving licence: 1–3 uppercase letters optionally followed by a
+ * hyphen, then 4–10 digits.  e.g. B1234567, NC-123456, WP1234567.
+ * Field is optional — pass an empty string to skip validation.
+ */
+export function validateLicenceNo(licenceNo: string): string | null {
+  const v = sanitizeStr(licenceNo).toUpperCase();
+  if (!v) return null; // optional field
+  if (v.length > 15) return 'Licence number must not exceed 15 characters.';
+  if (!/^[A-Z]{1,3}-?\d{4,10}$/.test(v)) return 'Enter a valid licence number (e.g. B1234567 or NC-123456).';
+  return null;
+}
+
 // ── Latitude / Longitude ───────────────────────────────────────────────────
 
 export function validateLatLng(lat: unknown, lng: unknown): string | null {

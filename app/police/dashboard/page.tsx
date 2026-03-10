@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { POLICE_STATIONS } from '@/lib/policeStations';
+import { validateNIC, validateName, validatePhone, validateVehicleNumber, validateLicenceNo, firstError } from '@/lib/validate';
 
 const OfficerDutyMap = dynamic(() => import('@/components/OfficerDutyMap'), {
   ssr: false,
@@ -71,7 +72,7 @@ export default function PoliceDashboard() {
   const [overviewLoading, setOverviewLoading] = useState(false);
 
   // Add Fine
-  const [fineForm, setFineForm] = useState({ nic: '', driver_name: '', phone: '', vehicle_number: '', violation_id: '', fine_amount: '', location_address: '', latitude: '', longitude: '', description: '' });
+  const [fineForm, setFineForm] = useState({ nic: '', driver_name: '', phone: '', vehicle_number: '', licence_no: '', violation_id: '', fine_amount: '', location_address: '', latitude: '', longitude: '', description: '' });
   const [fineLoading, setFineLoading] = useState(false);
   const [fineMsg, setFineMsg] = useState({ type: '', text: '' });
 
@@ -299,12 +300,26 @@ export default function PoliceDashboard() {
     setGpsLoading(true);
     setGpsError(null);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setFineForm(prev => ({
-          ...prev,
-          latitude:  pos.coords.latitude.toFixed(6),
-          longitude: pos.coords.longitude.toFixed(6),
-        }));
+      async (pos) => {
+        const lat = pos.coords.latitude.toFixed(6);
+        const lng = pos.coords.longitude.toFixed(6);
+        setFineForm(prev => ({ ...prev, latitude: lat, longitude: lng }));
+
+        // Reverse geocode via Nominatim to auto-fill location address
+        try {
+          const geoRes = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+            { headers: { 'Accept-Language': 'en', 'User-Agent': 'ATPMS/1.0' } }
+          );
+          const geoData = await geoRes.json();
+          if (geoData?.display_name) {
+            setFineForm(prev => ({
+              ...prev,
+              location_address: prev.location_address || geoData.display_name,
+            }));
+          }
+        } catch { /* silent — GPS coords still saved */ }
+
         setGpsLoading(false);
       },
       (err) => {
@@ -515,20 +530,9 @@ export default function PoliceDashboard() {
   };
   // ────────────────────────────────────────────────────────────────────────
 
-  // ── OCR helpers for Sri Lanka Driving Licence ───────────────────────────
-  // DL field codes: 5=licence no, 4d=NIC, 2,1=name, 8=address, 3=DOB
-  const parseSriLankaDL = (rawText: string) => {
-    const text = rawText.replace(/\r/g, '').replace(/\t/g, ' ');
-    const extract = (re: RegExp) => { const m = text.match(re); return m ? m[1].replace(/\s{2,}/g, ' ').trim() : ''; };
-
-    const nic         = extract(/4\s*[Dd][.\s:]+([A-Z0-9]{8,12})/i)  || extract(/NIC[.\s:]+([A-Z0-9]{8,12})/i);
-    const licenceNo   = extract(/(?:^|\s)5[.\s:]+([A-Z]{1,2}\d{5,8})/im) || extract(/LIC[.\s:]+([A-Z]{1,2}\d{5,8})/i);
-    const name        = extract(/2\s*[,.]?\s*1[.\s:]+([A-Z][A-Z\s\-']{1,50}?)(?=\s{2,}|\n|8[.\s]|3[.\s]|$)/i) || extract(/NAME[.\s:]+([A-Z][A-Z\s\-']{1,50}?)(?=\s{2,}|\n|$)/i);
-    const address     = extract(/8[.\s:]+([A-Z0-9,\s/]{5,80}?)(?=\s{2,}|\n|3[.\s]|4[a-d]|\d+[.\s]|$)/i);
-
-    return { nic, licenceNo, name, address };
-  };
-
+  // ── OCR — Azure Computer Vision (server-side) ──────────────────────────
+  // Parsing runs in /api/police/ocr; this function only sends the image
+  // and applies the returned fields to the form.
   const handleLicenseScan = async (file: File) => {
     setIsScanning(true);
     setOcrError(null);
@@ -536,35 +540,45 @@ export default function PoliceDashboard() {
     setOcrPreview(URL.createObjectURL(file));
 
     try {
-      const Tesseract = await import('tesseract.js');
-      const worker = await Tesseract.createWorker('eng', 1, { logger: () => {} });
-      await worker.setParameters({ tessedit_pageseg_mode: '6' as any });
-      const { data: { text } } = await worker.recognize(file);
-      await worker.terminate();
+      const form = new FormData();
+      form.append('file', file);
 
-      const parsed = parseSriLankaDL(text);
+      const res = await fetch('/api/police/ocr', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const d = await res.json();
+
+      if (!d.success) {
+        setOcrError(d.message || 'OCR failed — please enter details manually.');
+        return;
+      }
+
+      const { nic, licenceNo, name } = d.fields as { nic: string; licenceNo: string; name: string };
+
       const detected: { label: string; value: string }[] = [];
-      if (parsed.nic)       detected.push({ label: 'NIC Number',     value: parsed.nic });
-      if (parsed.licenceNo) detected.push({ label: 'Licence Number', value: parsed.licenceNo });
-      if (parsed.name)      detected.push({ label: 'Driver Name',    value: parsed.name });
-      if (parsed.address)   detected.push({ label: 'Address',        value: parsed.address });
+      if (nic)       detected.push({ label: 'NIC Number',     value: nic });
+      if (licenceNo) detected.push({ label: 'Licence Number', value: licenceNo });
+      if (name)      detected.push({ label: 'Driver Name',    value: name });
 
       if (detected.length === 0) {
-        setOcrError('Could not read fields. Ensure the image is clear and try again.');
+        setOcrError('Could not read fields. Ensure the image is clear and well-lit, then try again.');
       } else {
         setOcrFields(detected);
       }
 
-      // Auto-fill form fields — only overwrite if value was found
+      // Auto-fill NIC, licence number and driver name only.
+      // Location address is filled by GPS reverse geocoding — not from the DL.
       setFineForm(prev => ({
         ...prev,
-        ...(parsed.nic       && { nic:            parsed.nic }),
-        ...(parsed.name      && { driver_name:    parsed.name }),
-        ...(parsed.address   && { location_address: prev.location_address || parsed.address }),
+        ...(nic       && { nic }),
+        ...(licenceNo && { licence_no: licenceNo }),
+        ...(name      && { driver_name: name }),
       }));
     } catch (err) {
       console.error('OCR error:', err);
-      setOcrError('OCR failed — please enter details manually.');
+      setOcrError('OCR request failed — please enter details manually.');
     } finally {
       setIsScanning(false);
     }
@@ -572,9 +586,24 @@ export default function PoliceDashboard() {
   // ────────────────────────────────────────────────────────────────────────
 
   const submitFine = async () => {
-    const { nic, driver_name, phone, vehicle_number, violation_id, fine_amount, location_address } = fineForm;
+    const { nic, driver_name, phone, vehicle_number, licence_no, violation_id, fine_amount, location_address } = fineForm;
+
+    // Required field presence
     if (!nic || !driver_name || !phone || !vehicle_number || !violation_id || !fine_amount || !location_address) {
       setFineMsg({ type: 'error', text: 'All required fields must be filled.' });
+      return;
+    }
+
+    // Format validation
+    const validationError = firstError([
+      validateNIC(nic),
+      validateName(driver_name),
+      validatePhone(phone),
+      validateVehicleNumber(vehicle_number),
+      validateLicenceNo(licence_no),   // optional — returns null if empty
+    ]);
+    if (validationError) {
+      setFineMsg({ type: 'error', text: validationError });
       return;
     }
     setFineLoading(true);
@@ -590,7 +619,7 @@ export default function PoliceDashboard() {
       const d = await res.json();
       if (d.success) {
         setFineMsg({ type: 'success', text: 'Fine issued! Generating PDF receipt…' });
-        setFineForm({ nic: '', driver_name: '', phone: '', vehicle_number: '', violation_id: '', fine_amount: '', location_address: '', latitude: '', longitude: '', description: '' });
+        setFineForm({ nic: '', driver_name: '', phone: '', vehicle_number: '', licence_no: '', violation_id: '', fine_amount: '', location_address: '', latitude: '', longitude: '', description: '' });
         setGpsError(null);
         setOcrPreview(null);
         setOcrFields([]);
@@ -968,8 +997,8 @@ export default function PoliceDashboard() {
                       </svg>
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-indigo-900">Smart Licence Scanner (OCR)</p>
-                      <p className="text-xs text-indigo-500">Capture or upload the driving licence to auto-fill NIC &amp; name</p>
+                      <p className="text-sm font-bold text-indigo-900">Smart Licence Scanner (Azure Vision)</p>
+                      <p className="text-xs text-indigo-500">Capture or upload the driving licence to auto-fill NIC, licence no &amp; name</p>
                     </div>
                   </div>
 
@@ -1009,7 +1038,7 @@ export default function PoliceDashboard() {
                         {isScanning && (
                           <div className="flex items-center gap-2 text-indigo-700 text-xs font-medium">
                             <span className="w-3 h-3 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-                            Reading licence with OCR…
+                            Analysing licence with Azure Vision…
                           </div>
                         )}
                         {ocrError && (
@@ -1032,7 +1061,7 @@ export default function PoliceDashboard() {
                                 </div>
                               ))}
                             </div>
-                            <p className="text-xs text-gray-400 mt-1.5">Phone &amp; vehicle number not on licence — enter manually.</p>
+                            <p className="text-xs text-gray-400 mt-1.5">Phone, vehicle number &amp; location are not on the licence — use GPS for location.</p>
                           </div>
                         )}
                       </div>
@@ -1052,7 +1081,7 @@ export default function PoliceDashboard() {
                     </div>
                     <div>
                       <p className="text-sm font-bold text-emerald-900">Incident Location</p>
-                      <p className="text-xs text-emerald-600">Use GPS to auto-capture coordinates or enter them manually</p>
+                      <p className="text-xs text-emerald-600">GPS auto-captures coordinates and fills the location address via reverse geocoding</p>
                     </div>
                   </div>
 
@@ -1141,6 +1170,7 @@ export default function PoliceDashboard() {
                     { key: 'driver_name', label: 'Driver Name *', placeholder: 'Full name' },
                     { key: 'phone', label: 'Phone Number *', placeholder: 'e.g. 0771234567' },
                     { key: 'vehicle_number', label: 'Vehicle Number *', placeholder: 'e.g. CAB-1234' },
+                    { key: 'licence_no', label: 'Driving Licence No.', placeholder: 'e.g. B1234567' },
                     { key: 'description', label: 'Description', placeholder: 'Additional details (optional)' },
                   ].map(f => (
                     <div key={f.key} className={f.key === 'description' ? 'sm:col-span-2' : ''}>
@@ -1151,7 +1181,7 @@ export default function PoliceDashboard() {
                         value={(fineForm as any)[f.key]}
                         onChange={e => setFineForm(prev => ({ ...prev, [f.key]: e.target.value }))}
                         className={`w-full px-3 py-2.5 border rounded-xl text-sm focus:outline-none focus:border-blue-950 focus:ring-1 focus:ring-blue-950 transition-colors ${
-                          (f.key === 'nic' && fineForm.nic) || (f.key === 'driver_name' && fineForm.driver_name)
+                          (f.key === 'nic' && fineForm.nic) || (f.key === 'driver_name' && fineForm.driver_name) || (f.key === 'licence_no' && fineForm.licence_no)
                             ? 'border-indigo-300 bg-indigo-50'
                             : 'border-gray-200'
                         }`}

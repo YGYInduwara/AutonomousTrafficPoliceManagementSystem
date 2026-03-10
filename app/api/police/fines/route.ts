@@ -9,7 +9,7 @@ import { isValidViolationCode, getViolationName, getViolationAmount } from '@/li
 import { checkAndSendIncidentWarning } from '@/lib/incidentWarningService';
 import {
   sanitizeStr, validateName, validatePhone, validateNIC,
-  validateVehicleNumber, validateAmount, validateLatLng,
+  validateVehicleNumber, validateLicenceNo, validateAmount, validateLatLng,
   validateText, normalizeNIC, firstError,
 } from '@/lib/validate';
 import mongoose from 'mongoose';
@@ -113,6 +113,7 @@ export async function POST(request: NextRequest) {
     const longitude      = body.longitude;
     const location_address = sanitizeStr(body.location_address ?? '');
     const description      = sanitizeStr(body.description ?? '');
+    const licence_no       = sanitizeStr(body.licence_no ?? '');
 
     // ── Validate required fields ───────────────────────────────────────────────
     const err = firstError([
@@ -137,6 +138,12 @@ export async function POST(request: NextRequest) {
     if (description) {
       const descErr = validateText(description, 'Description', { max: 1000 });
       if (descErr) return NextResponse.json({ success: false, message: descErr }, { status: 400 });
+    }
+
+    // ── Validate optional licence number ───────────────────────────────────────
+    if (licence_no) {
+      const licErr = validateLicenceNo(licence_no);
+      if (licErr) return NextResponse.json({ success: false, message: licErr }, { status: 400 });
     }
 
     // ── Validate violation code ────────────────────────────────────────────────
@@ -172,7 +179,8 @@ export async function POST(request: NextRequest) {
       latitude:  latitude  !== undefined ? String(latitude)  : undefined,
       longitude: longitude !== undefined ? String(longitude) : undefined,
       location_address: location_address || undefined,
-      description: description || undefined,
+      description:      description || undefined,
+      licence_no:       licence_no   || undefined,
     });
 
     await fine.save();

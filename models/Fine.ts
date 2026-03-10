@@ -13,6 +13,7 @@ export interface IFine extends Document {
   longitude?: string;
   location_address?: string;
   description?: string;
+  licence_no?: string;
   officer_id: mongoose.Types.ObjectId;
   status: 'issued' | 'pending' | 'paid' | 'appealed' | 'cancelled';
   recorded_at: Date;
@@ -99,6 +100,12 @@ const FineSchema = new Schema<IFine>(
       type: String,
       default: undefined,
       maxlength: [1000, 'Description must not exceed 1000 characters'],
+    },
+    licence_no: {
+      type: String,
+      default: undefined,
+      trim: true,
+      maxlength: [30, 'Licence number must not exceed 30 characters'],
     },
     officer_id: {
       type: Schema.Types.ObjectId,
