@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { POLICE_STATIONS } from '@/lib/policeStations';
@@ -61,9 +61,20 @@ export default function PoliceDashboard() {
   const [overviewLoading, setOverviewLoading] = useState(false);
 
   // Add Fine
-  const [fineForm, setFineForm] = useState({ nic: '', driver_name: '', phone: '', vehicle_number: '', violation_id: '', fine_amount: '', location_address: '', description: '' });
+  const [fineForm, setFineForm] = useState({ nic: '', driver_name: '', phone: '', vehicle_number: '', violation_id: '', fine_amount: '', location_address: '', latitude: '', longitude: '', description: '' });
   const [fineLoading, setFineLoading] = useState(false);
   const [fineMsg, setFineMsg] = useState({ type: '', text: '' });
+
+  // OCR licence scan state
+  const [isScanning, setIsScanning]   = useState(false);
+  const [ocrPreview, setOcrPreview]   = useState<string | null>(null);
+  const [ocrFields, setOcrFields]     = useState<{ label: string; value: string }[]>([]);
+  const [ocrError, setOcrError]       = useState<string | null>(null);
+  const licenseInputRef = useRef<HTMLInputElement>(null);
+
+  // GPS location state
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError]     = useState<string | null>(null);
 
   // Records
   const [fines, setFines] = useState<any[]>([]);
@@ -252,6 +263,287 @@ export default function PoliceDashboard() {
     router.push('/login');
   };
 
+  // ── GPS location helper ──────────────────────────────────────────────────
+  const handleGetLocation = () => {
+    if (!navigator.geolocation) {
+      setGpsError('Geolocation is not supported by this browser.');
+      return;
+    }
+    setGpsLoading(true);
+    setGpsError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setFineForm(prev => ({
+          ...prev,
+          latitude:  pos.coords.latitude.toFixed(6),
+          longitude: pos.coords.longitude.toFixed(6),
+        }));
+        setGpsLoading(false);
+      },
+      (err) => {
+        setGpsError('Could not get location: ' + err.message);
+        setGpsLoading(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+  // ────────────────────────────────────────────────────────────────────────
+
+  // ── Fine PDF Generator ──────────────────────────────────────────────────
+  const generateFinePDF = async (formSnap: typeof fineForm, apiRes: any) => {
+    const { default: jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
+
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const fine   = apiRes.fine   || {};
+    const vault  = apiRes.vault  || {};
+    const fineId = String(apiRes.fine_id || fine._id || '—');
+    const now    = new Date();
+    const dateStr = now.toLocaleDateString('en-LK', { year: 'numeric', month: 'long', day: 'numeric' });
+    const timeStr = now.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit' });
+
+    const PAGE_W = 210;
+    const MARGIN = 14;
+
+    // ── Header bar ──────────────────────────────────────────────
+    doc.setFillColor(10, 25, 70);
+    doc.rect(0, 0, PAGE_W, 28, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15);
+    doc.setFont('helvetica', 'bold');
+    doc.text('AUTONOMOUS TRAFFIC POLICE MANAGEMENT SYSTEM', PAGE_W / 2, 11, { align: 'center' });
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Official Traffic Fine Notice — Sri Lanka', PAGE_W / 2, 18, { align: 'center' });
+
+    doc.setFontSize(8);
+    doc.text(`Issued: ${dateStr}  ${timeStr}`, PAGE_W / 2, 24, { align: 'center' });
+
+    // ── Fine Reference box ───────────────────────────────────────
+    doc.setFillColor(230, 235, 255);
+    doc.roundedRect(MARGIN, 32, PAGE_W - MARGIN * 2, 14, 3, 3, 'F');
+    doc.setTextColor(10, 25, 70);
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`FINE REFERENCE: ${fineId}`, PAGE_W / 2, 40, { align: 'center' });
+    if (vault.vault_id) {
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Evidence Vault: ${vault.vault_id}`, PAGE_W / 2, 44.5, { align: 'center' });
+    }
+
+    let y = 52;
+
+    // ── Driver Details ───────────────────────────────────────────
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(10, 25, 70);
+    doc.text('DRIVER / VEHICLE DETAILS', MARGIN, y);
+    y += 2;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: MARGIN, right: MARGIN },
+      theme: 'grid',
+      styles: { fontSize: 9, cellPadding: 2.5 },
+      headStyles: { fillColor: [10, 25, 70], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+      alternateRowStyles: { fillColor: [245, 247, 255] },
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 55 } },
+      head: [['Field', 'Details']],
+      body: [
+        ['Full Name',       formSnap.driver_name   || '—'],
+        ['NIC Number',      formSnap.nic            || '—'],
+        ['Phone Number',    formSnap.phone          || '—'],
+        ['Vehicle Number',  formSnap.vehicle_number || '—'],
+      ],
+    });
+
+    y = (doc as any).lastAutoTable.finalY + 5;
+
+    // ── Violation Details ────────────────────────────────────────
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(10, 25, 70);
+    doc.text('VIOLATION DETAILS', MARGIN, y);
+    y += 2;
+
+    const violationLabel = VIOLATIONS.find(v => v.id === formSnap.violation_id)?.name || formSnap.violation_id || '—';
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: MARGIN, right: MARGIN },
+      theme: 'grid',
+      styles: { fontSize: 9, cellPadding: 2.5 },
+      headStyles: { fillColor: [185, 28, 28], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+      alternateRowStyles: { fillColor: [255, 248, 248] },
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 55 } },
+      head: [['Field', 'Details']],
+      body: [
+        ['Violation Type',  violationLabel],
+        ['Fine Amount',     `LKR ${Number(formSnap.fine_amount).toLocaleString()}`],
+        ['Status',          'PENDING PAYMENT'],
+        ['Description',     formSnap.description || '—'],
+      ],
+    });
+
+    y = (doc as any).lastAutoTable.finalY + 5;
+
+    // ── Location Details ─────────────────────────────────────────
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(10, 25, 70);
+    doc.text('INCIDENT LOCATION', MARGIN, y);
+    y += 2;
+
+    const locationBody: string[][] = [
+      ['Address', formSnap.location_address || '—'],
+    ];
+    if (formSnap.latitude && formSnap.longitude) {
+      locationBody.push(['GPS Coordinates', `${formSnap.latitude}, ${formSnap.longitude}`]);
+    }
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: MARGIN, right: MARGIN },
+      theme: 'grid',
+      styles: { fontSize: 9, cellPadding: 2.5 },
+      headStyles: { fillColor: [4, 120, 87], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+      alternateRowStyles: { fillColor: [240, 253, 244] },
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 55 } },
+      head: [['Field', 'Details']],
+      body: locationBody,
+    });
+
+    y = (doc as any).lastAutoTable.finalY + 5;
+
+    // ── Issuing Officer ──────────────────────────────────────────
+    if (user) {
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(10, 25, 70);
+      doc.text('ISSUING OFFICER', MARGIN, y);
+      y += 2;
+
+      autoTable(doc, {
+        startY: y,
+        margin: { left: MARGIN, right: MARGIN },
+        theme: 'grid',
+        styles: { fontSize: 9, cellPadding: 2.5 },
+        headStyles: { fillColor: [55, 65, 81], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+        alternateRowStyles: { fillColor: [249, 250, 251] },
+        columnStyles: { 0: { fontStyle: 'bold', cellWidth: 55 } },
+        head: [['Field', 'Details']],
+        body: [
+          ['Officer Name',   user.name       || '—'],
+          ['Department',     user.department || '—'],
+          ['Branch',         user.branch     || '—'],
+        ],
+      });
+
+      y = (doc as any).lastAutoTable.finalY + 5;
+    }
+
+    // ── Warning banner ───────────────────────────────────────────
+    if (apiRes.warning?.triggered) {
+      doc.setFillColor(254, 243, 199);
+      doc.roundedRect(MARGIN, y, PAGE_W - MARGIN * 2, 10, 2, 2, 'F');
+      doc.setTextColor(146, 64, 14);
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`⚠  WARNING: Driver has ${apiRes.warning.incidentCount} incidents this month. Warning SMS sent.`, PAGE_W / 2, y + 6.5, { align: 'center' });
+      y += 14;
+    }
+
+    // ── Payment & Appeal Instructions ────────────────────────────
+    doc.setFillColor(241, 245, 249);
+    doc.roundedRect(MARGIN, y, PAGE_W - MARGIN * 2, 28, 3, 3, 'F');
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text('PAYMENT & APPEAL INFORMATION', MARGIN + 4, y + 6);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    const instructions = [
+      '• Payment must be made within 14 days to avoid additional penalties.',
+      '• Pay online at the ATPMS Citizen Portal or at any Traffic Police Station.',
+      '• To appeal, visit your nearest traffic police station with your licence and this notice.',
+      '• Quote the Fine Reference number in all communications.',
+    ];
+    instructions.forEach((line, i) => {
+      doc.text(line, MARGIN + 4, y + 12 + i * 4.5);
+    });
+
+    // ── Footer ───────────────────────────────────────────────────
+    doc.setFillColor(10, 25, 70);
+    doc.rect(0, 287, PAGE_W, 10, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'normal');
+    doc.text('This is an officially generated document from the Autonomous Traffic Police Management System (ATPMS), Sri Lanka.', PAGE_W / 2, 293, { align: 'center' });
+
+    // ── Save ─────────────────────────────────────────────────────
+    const safeFineId = fineId.replace(/[^a-zA-Z0-9]/g, '').slice(-8);
+    doc.save(`FineNotice-${safeFineId}.pdf`);
+  };
+  // ────────────────────────────────────────────────────────────────────────
+
+  // ── OCR helpers for Sri Lanka Driving Licence ───────────────────────────
+  // DL field codes: 5=licence no, 4d=NIC, 2,1=name, 8=address, 3=DOB
+  const parseSriLankaDL = (rawText: string) => {
+    const text = rawText.replace(/\r/g, '').replace(/\t/g, ' ');
+    const extract = (re: RegExp) => { const m = text.match(re); return m ? m[1].replace(/\s{2,}/g, ' ').trim() : ''; };
+
+    const nic         = extract(/4\s*[Dd][.\s:]+([A-Z0-9]{8,12})/i)  || extract(/NIC[.\s:]+([A-Z0-9]{8,12})/i);
+    const licenceNo   = extract(/(?:^|\s)5[.\s:]+([A-Z]{1,2}\d{5,8})/im) || extract(/LIC[.\s:]+([A-Z]{1,2}\d{5,8})/i);
+    const name        = extract(/2\s*[,.]?\s*1[.\s:]+([A-Z][A-Z\s\-']{1,50}?)(?=\s{2,}|\n|8[.\s]|3[.\s]|$)/i) || extract(/NAME[.\s:]+([A-Z][A-Z\s\-']{1,50}?)(?=\s{2,}|\n|$)/i);
+    const address     = extract(/8[.\s:]+([A-Z0-9,\s/]{5,80}?)(?=\s{2,}|\n|3[.\s]|4[a-d]|\d+[.\s]|$)/i);
+
+    return { nic, licenceNo, name, address };
+  };
+
+  const handleLicenseScan = async (file: File) => {
+    setIsScanning(true);
+    setOcrError(null);
+    setOcrFields([]);
+    setOcrPreview(URL.createObjectURL(file));
+
+    try {
+      const Tesseract = await import('tesseract.js');
+      const worker = await Tesseract.createWorker('eng', 1, { logger: () => {} });
+      await worker.setParameters({ tessedit_pageseg_mode: '6' as any });
+      const { data: { text } } = await worker.recognize(file);
+      await worker.terminate();
+
+      const parsed = parseSriLankaDL(text);
+      const detected: { label: string; value: string }[] = [];
+      if (parsed.nic)       detected.push({ label: 'NIC Number',     value: parsed.nic });
+      if (parsed.licenceNo) detected.push({ label: 'Licence Number', value: parsed.licenceNo });
+      if (parsed.name)      detected.push({ label: 'Driver Name',    value: parsed.name });
+      if (parsed.address)   detected.push({ label: 'Address',        value: parsed.address });
+
+      if (detected.length === 0) {
+        setOcrError('Could not read fields. Ensure the image is clear and try again.');
+      } else {
+        setOcrFields(detected);
+      }
+
+      // Auto-fill form fields — only overwrite if value was found
+      setFineForm(prev => ({
+        ...prev,
+        ...(parsed.nic       && { nic:            parsed.nic }),
+        ...(parsed.name      && { driver_name:    parsed.name }),
+        ...(parsed.address   && { location_address: prev.location_address || parsed.address }),
+      }));
+    } catch (err) {
+      console.error('OCR error:', err);
+      setOcrError('OCR failed — please enter details manually.');
+    } finally {
+      setIsScanning(false);
+    }
+  };
+  // ────────────────────────────────────────────────────────────────────────
+
   const submitFine = async () => {
     const { nic, driver_name, phone, vehicle_number, violation_id, fine_amount, location_address } = fineForm;
     if (!nic || !driver_name || !phone || !vehicle_number || !violation_id || !fine_amount || !location_address) {
@@ -260,6 +552,8 @@ export default function PoliceDashboard() {
     }
     setFineLoading(true);
     setFineMsg({ type: '', text: '' });
+    // Snapshot the form before clearing (needed for PDF after reset)
+    const formSnap = { ...fineForm };
     try {
       const res = await fetch('/api/police/fines', {
         method: 'POST',
@@ -268,8 +562,19 @@ export default function PoliceDashboard() {
       });
       const d = await res.json();
       if (d.success) {
-        setFineMsg({ type: 'success', text: 'Fine issued successfully!' });
-        setFineForm({ nic: '', driver_name: '', phone: '', vehicle_number: '', violation_id: '', fine_amount: '', location_address: '', description: '' });
+        setFineMsg({ type: 'success', text: 'Fine issued! Generating PDF receipt…' });
+        setFineForm({ nic: '', driver_name: '', phone: '', vehicle_number: '', violation_id: '', fine_amount: '', location_address: '', latitude: '', longitude: '', description: '' });
+        setGpsError(null);
+        setOcrPreview(null);
+        setOcrFields([]);
+        // Generate and auto-download the fine notice PDF
+        try {
+          await generateFinePDF(formSnap, d);
+          setFineMsg({ type: 'success', text: 'Fine issued successfully! PDF receipt downloaded.' });
+        } catch (pdfErr) {
+          console.error('PDF generation error:', pdfErr);
+          setFineMsg({ type: 'success', text: 'Fine issued successfully! (PDF generation failed — check console)' });
+        }
       } else {
         setFineMsg({ type: 'error', text: d.message || 'Failed to issue fine.' });
       }
@@ -614,28 +919,210 @@ export default function PoliceDashboard() {
             <div className="max-w-2xl mx-auto">
               <div className="bg-white rounded-2xl shadow-sm p-6">
                 <h2 className="text-lg font-bold text-blue-950 mb-5">Issue New Fine</h2>
+
                 {fineMsg.text && (
                   <div className={`mb-4 px-4 py-3 rounded-xl text-sm font-medium ${fineMsg.type === 'success' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
                     {fineMsg.text}
                   </div>
                 )}
+
+                {/* ── OCR Licence Scanner ─────────────────────────────────── */}
+                <div className="bg-gradient-to-br from-indigo-50 to-blue-50 border-2 border-dashed border-indigo-200 rounded-2xl p-4 mb-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-7 h-7 bg-indigo-600 rounded-lg flex items-center justify-center shrink-0">
+                      <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-indigo-900">Smart Licence Scanner (OCR)</p>
+                      <p className="text-xs text-indigo-500">Capture or upload the driving licence to auto-fill NIC &amp; name</p>
+                    </div>
+                  </div>
+
+                  {/* Buttons */}
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    <button
+                      type="button"
+                      onClick={() => licenseInputRef.current?.click()}
+                      disabled={isScanning}
+                      className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition disabled:opacity-50"
+                    >
+                      {isScanning ? (
+                        <><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />Scanning…</>
+                      ) : (
+                        <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>Capture Licence</>
+                      )}
+                    </button>
+
+                    <label className="flex items-center gap-1.5 px-3 py-2 bg-white border-2 border-indigo-200 text-indigo-700 text-xs font-semibold rounded-xl hover:bg-indigo-50 transition cursor-pointer">
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+                      Upload Image
+                      <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleLicenseScan(f); e.target.value = ''; }} />
+                    </label>
+
+                    {/* Hidden camera input — rear camera on mobile */}
+                    <input ref={licenseInputRef} type="file" accept="image/*" capture="environment" className="hidden"
+                      onChange={e => { const f = e.target.files?.[0]; if (f) handleLicenseScan(f); e.target.value = ''; }} />
+                  </div>
+
+                  {/* Preview + results */}
+                  {(ocrPreview || isScanning || ocrError || ocrFields.length > 0) && (
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      {ocrPreview && (
+                        <img src={ocrPreview} alt="Licence" className="w-full sm:w-40 h-24 object-cover rounded-xl border-2 border-indigo-200 shadow shrink-0" />
+                      )}
+                      <div className="flex-1">
+                        {isScanning && (
+                          <div className="flex items-center gap-2 text-indigo-700 text-xs font-medium">
+                            <span className="w-3 h-3 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                            Reading licence with OCR…
+                          </div>
+                        )}
+                        {ocrError && (
+                          <div className="flex items-start gap-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
+                            <svg className="w-4 h-4 shrink-0 text-amber-500 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            {ocrError}
+                          </div>
+                        )}
+                        {ocrFields.length > 0 && (
+                          <div>
+                            <p className="text-xs font-bold text-green-700 mb-1.5 flex items-center gap-1">
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                              Auto-filled {ocrFields.length} field{ocrFields.length > 1 ? 's' : ''} — verify below
+                            </p>
+                            <div className="space-y-0.5">
+                              {ocrFields.map(f => (
+                                <div key={f.label} className="flex items-baseline gap-2 text-xs">
+                                  <span className="text-gray-400 font-semibold w-24 shrink-0">{f.label}:</span>
+                                  <span className="text-indigo-900 font-mono font-bold">{f.value}</span>
+                                </div>
+                              ))}
+                            </div>
+                            <p className="text-xs text-gray-400 mt-1.5">Phone &amp; vehicle number not on licence — enter manually.</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {/* ─────────────────────────────────────────────────────────── */}
+
+                {/* ── Incident Location ────────────────────────────────────── */}
+                <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-dashed border-emerald-200 rounded-2xl p-4 mb-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-7 h-7 bg-emerald-600 rounded-lg flex items-center justify-center shrink-0">
+                      <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-emerald-900">Incident Location</p>
+                      <p className="text-xs text-emerald-600">Use GPS to auto-capture coordinates or enter them manually</p>
+                    </div>
+                  </div>
+
+                  {/* GPS button */}
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    <button
+                      type="button"
+                      onClick={handleGetLocation}
+                      disabled={gpsLoading}
+                      className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 text-white text-xs font-semibold rounded-xl hover:bg-emerald-700 transition disabled:opacity-50"
+                    >
+                      {gpsLoading ? (
+                        <><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />Getting Location…</>
+                      ) : (
+                        <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>Get Current GPS Location</>
+                      )}
+                    </button>
+                    {(fineForm.latitude || fineForm.longitude) && (
+                      <button
+                        type="button"
+                        onClick={() => setFineForm(prev => ({ ...prev, latitude: '', longitude: '' }))}
+                        className="px-3 py-2 text-xs text-gray-500 border border-gray-200 rounded-xl hover:bg-gray-50 transition"
+                      >
+                        Clear GPS
+                      </button>
+                    )}
+                  </div>
+
+                  {/* GPS error */}
+                  {gpsError && (
+                    <div className="mb-3 flex items-start gap-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
+                      <svg className="w-4 h-4 shrink-0 text-amber-500 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                      {gpsError}
+                    </div>
+                  )}
+
+                  {/* GPS confirmation */}
+                  {fineForm.latitude && fineForm.longitude && !gpsLoading && (
+                    <div className="mb-3 flex items-center gap-2 p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
+                      <svg className="w-4 h-4 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                      GPS captured: <span className="font-mono font-bold ml-1">{fineForm.latitude}, {fineForm.longitude}</span>
+                    </div>
+                  )}
+
+                  {/* Manual lat/lng inputs */}
+                  <div className="grid grid-cols-2 gap-3 mb-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Latitude</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 6.9271"
+                        value={fineForm.latitude}
+                        onChange={e => setFineForm(prev => ({ ...prev, latitude: e.target.value }))}
+                        className={`w-full px-3 py-2 border rounded-xl text-sm font-mono focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors ${fineForm.latitude ? 'border-emerald-300 bg-emerald-50' : 'border-gray-200'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Longitude</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 79.8612"
+                        value={fineForm.longitude}
+                        onChange={e => setFineForm(prev => ({ ...prev, longitude: e.target.value }))}
+                        className={`w-full px-3 py-2 border rounded-xl text-sm font-mono focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors ${fineForm.longitude ? 'border-emerald-300 bg-emerald-50' : 'border-gray-200'}`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Location address */}
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Location Address *</label>
+                    <input
+                      type="text"
+                      placeholder="Where the violation occurred"
+                      value={fineForm.location_address}
+                      onChange={e => setFineForm(prev => ({ ...prev, location_address: e.target.value }))}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
+                    />
+                  </div>
+                </div>
+                {/* ─────────────────────────────────────────────────────────── */}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {[
                     { key: 'nic', label: 'NIC Number *', placeholder: 'e.g. 199012345678' },
                     { key: 'driver_name', label: 'Driver Name *', placeholder: 'Full name' },
                     { key: 'phone', label: 'Phone Number *', placeholder: 'e.g. 0771234567' },
                     { key: 'vehicle_number', label: 'Vehicle Number *', placeholder: 'e.g. CAB-1234' },
-                    { key: 'location_address', label: 'Location *', placeholder: 'Where violation occurred' },
                     { key: 'description', label: 'Description', placeholder: 'Additional details (optional)' },
                   ].map(f => (
-                    <div key={f.key} className={f.key === 'location_address' || f.key === 'description' ? 'sm:col-span-2' : ''}>
+                    <div key={f.key} className={f.key === 'description' ? 'sm:col-span-2' : ''}>
                       <label className="block text-xs font-semibold text-gray-600 mb-1">{f.label}</label>
                       <input
                         type="text"
                         placeholder={f.placeholder}
                         value={(fineForm as any)[f.key]}
                         onChange={e => setFineForm(prev => ({ ...prev, [f.key]: e.target.value }))}
-                        className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-950 focus:ring-1 focus:ring-blue-950"
+                        className={`w-full px-3 py-2.5 border rounded-xl text-sm focus:outline-none focus:border-blue-950 focus:ring-1 focus:ring-blue-950 transition-colors ${
+                          (f.key === 'nic' && fineForm.nic) || (f.key === 'driver_name' && fineForm.driver_name)
+                            ? 'border-indigo-300 bg-indigo-50'
+                            : 'border-gray-200'
+                        }`}
                       />
                     </div>
                   ))}

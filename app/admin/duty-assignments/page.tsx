@@ -4,6 +4,17 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AdminSidebar from '@/components/AdminSidebar';
+import dynamic from 'next/dynamic';
+import type { PatrolAssignment } from '@/components/PatrolMap';
+
+const PatrolMap = dynamic(() => import('@/components/PatrolMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[500px] bg-gray-100 rounded-lg animate-pulse flex items-center justify-center text-gray-500 text-sm">
+      Loading patrol map…
+    </div>
+  ),
+});
 
 interface DutyAssignment {
   _id: string;
@@ -64,6 +75,14 @@ export default function DutyAssignmentsPage() {
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState<'success' | 'error'>('');
   const [showForm, setShowForm] = useState(false);
+
+  // Smart-Assign state
+  const [showSmartAssign, setShowSmartAssign] = useState(false);
+  const [smartAssigning, setSmartAssigning]   = useState(false);
+  const [smartK, setSmartK]                   = useState(3);
+  const [smartDays, setSmartDays]             = useState(90);
+  const [smartDurationH, setSmartDurationH]   = useState(2);
+  const [showMap, setShowMap]                 = useState(false);
 
   // K-Means state
   const [showKMeans, setShowKMeans] = useState(false);
@@ -338,6 +357,34 @@ export default function DutyAssignmentsPage() {
     }
   };
 
+  const handleSmartAssign = async () => {
+    setSmartAssigning(true);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/admin/duty-assignments/smart-assign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ k: smartK, days: smartDays, duty_duration_h: smartDurationH }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showMessage(data.message || data.error || 'Smart Assign failed', 'error');
+        return;
+      }
+      // Prepend new assignments to the list
+      setAssignments((prev) => [...(data.assignments || []), ...prev]);
+      showMessage(
+        `Smart Assign created ${data.assignments_created} assignment(s) from ${data.algorithm_summary.total_fines_analysed} real fine records.`,
+        'success'
+      );
+      setShowSmartAssign(false);
+    } catch (err: any) {
+      showMessage(err.message || 'Smart Assign error', 'error');
+    } finally {
+      setSmartAssigning(false);
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -417,19 +464,38 @@ export default function DutyAssignmentsPage() {
           {/* Action Buttons */}
           <div className="mb-8 flex flex-wrap gap-3">
             <button
-              onClick={() => { setShowForm(!showForm); setShowKMeans(false); }}
+              onClick={() => { setShowForm(!showForm); setShowKMeans(false); setShowSmartAssign(false); }}
               className="px-6 py-3 bg-blue-950 text-white rounded-lg hover:bg-blue-800 transition font-semibold"
             >
               {showForm ? '✕ Cancel' : '+ Create New Assignment'}
             </button>
             <button
-              onClick={() => { setShowKMeans(!showKMeans); setShowForm(false); }}
+              onClick={() => { setShowKMeans(!showKMeans); setShowForm(false); setShowSmartAssign(false); }}
               className="px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-semibold flex items-center gap-2"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
               </svg>
               {showKMeans ? '✕ Close K-Means' : 'K-Means Auto Assign'}
+            </button>
+            <button
+              onClick={() => { setShowSmartAssign(!showSmartAssign); setShowForm(false); setShowKMeans(false); }}
+              className="px-6 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition font-semibold flex items-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              {showSmartAssign ? '✕ Close Smart Assign' : 'Smart Assign (Peak Hours)'}
+            </button>
+            <button
+              onClick={() => setShowMap(!showMap)}
+              className="px-6 py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition font-semibold flex items-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              {showMap ? '✕ Hide Map' : 'View Patrol Map'}
             </button>
           </div>
 
@@ -532,6 +598,73 @@ export default function DutyAssignmentsPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          )}
+
+          {/* Smart Assign Panel */}
+          {showSmartAssign && (
+            <div className="bg-white rounded-lg shadow-lg p-6 md:p-8 mb-8">
+              <h2 className="text-2xl font-bold text-blue-950 mb-1">Smart Assign — Peak Hour Analysis</h2>
+              <p className="text-gray-500 text-sm mb-6">
+                Fetches 100% real fine records, identifies future peak traffic hours using historical data,
+                runs K-Means++ clustering on those hotspots, then auto-assigns Buddy Pairs (2 officers) per zone.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                <div>
+                  <label className="block text-sm font-semibold text-blue-950 mb-1">Patrol Zones (K)</label>
+                  <input
+                    type="number" min={1} max={20} value={smartK}
+                    onChange={(e) => setSmartK(Math.max(1, Math.min(20, parseInt(e.target.value) || 3)))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Number of hotspot clusters</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-blue-950 mb-1">History (Days)</label>
+                  <input
+                    type="number" min={1} max={365} value={smartDays}
+                    onChange={(e) => setSmartDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 90)))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Days of fine history to analyse</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-blue-950 mb-1">Shift Duration (Hours)</label>
+                  <input
+                    type="number" min={1} max={12} value={smartDurationH}
+                    onChange={(e) => setSmartDurationH(Math.max(1, Math.min(12, parseInt(e.target.value) || 2)))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Length of each duty shift</p>
+                </div>
+              </div>
+
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-5 text-xs text-amber-800">
+                <strong>How it works:</strong> Groups real fines by hour-of-day → finds peak hours →
+                filters to future hours only → clusters with K-Means++ → assigns 2 officers (buddy pair) per hotspot.
+                No dummy data is used.
+              </div>
+
+              <button
+                onClick={handleSmartAssign}
+                disabled={smartAssigning}
+                className="px-8 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition font-semibold disabled:opacity-50 flex items-center gap-2"
+              >
+                {smartAssigning ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    Analysing & Assigning…
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                    Run Smart Assign
+                  </>
+                )}
+              </button>
             </div>
           )}
 
@@ -765,6 +898,28 @@ export default function DutyAssignmentsPage() {
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {/* Patrol Map */}
+          {showMap && (
+            <div className="bg-white rounded-lg shadow-lg p-6 mb-8">
+              <h2 className="text-xl font-bold text-blue-950 mb-1">Patrol Map</h2>
+              <p className="text-gray-500 text-sm mb-4">
+                Red lines show road networks fetched from Overpass API. Circles mark 500m patrol zones.
+              </p>
+              <PatrolMap
+                assignments={assignments
+                  .filter((a) => a.latitude && a.longitude)
+                  .map((a) => ({
+                    _id: a._id,
+                    duty_location: a.duty_location,
+                    latitude: a.latitude,
+                    longitude: a.longitude,
+                    officer_name: a.officer_name,
+                    high_risk_area: a.high_risk_area,
+                  }))}
+              />
             </div>
           )}
 
