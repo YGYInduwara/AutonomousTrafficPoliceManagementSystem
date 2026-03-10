@@ -9,8 +9,8 @@ export interface IFine extends Document {
   violation_code?: string;
   violation_name?: string;
   fine_amount: number;
-  latitude?: string;
-  longitude?: string;
+  latitude?: number;
+  longitude?: number;
   location_address?: string;
   description?: string;
   licence_no?: string;
@@ -82,14 +82,16 @@ const FineSchema = new Schema<IFine>(
       max: [10000000, 'Fine amount must not exceed 10,000,000'],
     },
     latitude: {
-      type: String,
+      type: Number,
       default: undefined,
-      maxlength: [20, 'Latitude value is invalid'],
+      min: [-90,  'Latitude must be between -90 and 90'],
+      max: [90,   'Latitude must be between -90 and 90'],
     },
     longitude: {
-      type: String,
+      type: Number,
       default: undefined,
-      maxlength: [20, 'Longitude value is invalid'],
+      min: [-180, 'Longitude must be between -180 and 180'],
+      max: [180,  'Longitude must be between -180 and 180'],
     },
     location_address: {
       type: String,

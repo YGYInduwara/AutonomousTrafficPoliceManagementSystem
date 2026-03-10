@@ -88,6 +88,12 @@ export async function POST(
         { status: 400 }
       );
 
+    if (content.length > 50000)
+      return NextResponse.json(
+        { success: false, message: 'Document content must not exceed 50,000 characters.' },
+        { status: 413 }
+      );
+
     // Build document
     const docData: any = {
       vault_id: (vault as any)._id,

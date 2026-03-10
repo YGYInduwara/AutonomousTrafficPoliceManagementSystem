@@ -65,6 +65,8 @@ const UserSchema = new Schema<IUser>(
       trim: true,
       uppercase: true,
       maxlength: [12, 'NIC must not exceed 12 characters'],
+      sparse: true,
+      unique: true,
     },
     gender: {
       type: String,

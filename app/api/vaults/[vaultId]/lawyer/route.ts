@@ -335,11 +335,12 @@ export async function DELETE(
       ? (await User.findById(vault.lawyer_id))?.name || 'Unknown'
       : 'N/A';
 
-    // Remove lawyer
+    // Remove lawyer — capture ID before nulling it
+    const removedLawyerId = vault.lawyer_id?.toString();
     vault.lawyer_id = null;
-    if (vault.allowed_users) {
+    if (vault.allowed_users && removedLawyerId) {
       vault.allowed_users = vault.allowed_users.filter(
-        (u: any) => u.toString() !== vault.lawyer_id?.toString()
+        (u: any) => u.toString() !== removedLawyerId
       );
     }
     await vault.save();

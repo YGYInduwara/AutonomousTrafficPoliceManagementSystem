@@ -148,7 +148,8 @@ export async function GET(req: NextRequest) {
 
     // Add search filter if provided
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escaped, 'i');
       query.$or = [
         { driver_name: searchRegex },
         { vehicle_number: searchRegex },

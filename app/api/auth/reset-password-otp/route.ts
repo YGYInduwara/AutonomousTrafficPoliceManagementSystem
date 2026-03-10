@@ -25,7 +25,7 @@ async function sendOTPEmail(email: string, otp: string, name: string): Promise<b
   const from = process.env.SMTP_FROM || user;
 
   if (!host || !user || !pass) {
-    console.warn('[ResetOTP] SMTP not configured — OTP for testing:', otp);
+    console.warn('[ResetOTP] SMTP not configured — OTP email delivery skipped.');
     return false;
   }
 

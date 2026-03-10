@@ -1,9 +1,8 @@
 import mongoose from 'mongoose';
 
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://tbandara295:12345@cluster0.lxxbaar.mongodb.net/ATPMS?appName=Cluster0';
-
+const MONGODB_URI = process.env.MONGODB_URI;
 if (!MONGODB_URI) {
-  throw new Error('Please define the MONGODB_URI environment variable');
+  throw new Error('MONGODB_URI environment variable is not set. Set it in .env.local before starting the server.');
 }
 
 let cached = (global as any).mongoose;

@@ -259,6 +259,13 @@ export async function PATCH(
           { status: 403 }
         );
       }
+      const VALID_ACCESS_LEVELS = ['public', 'restricted', 'confidential'];
+      if (!VALID_ACCESS_LEVELS.includes(body.access_level)) {
+        return NextResponse.json(
+          { success: false, message: `access_level must be one of: ${VALID_ACCESS_LEVELS.join(', ')}` },
+          { status: 400 }
+        );
+      }
       changes.access_level = body.access_level;
       vault.access_level = body.access_level;
     }

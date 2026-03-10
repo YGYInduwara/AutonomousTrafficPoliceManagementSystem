@@ -52,7 +52,7 @@ async function sendOTPviaSMS(
   const senderId = process.env.SEND_LK_SENDER_ID;
 
   if (!apiToken || !senderId) {
-    console.warn('[OTP] SMS credentials not configured — OTP for testing:', otp);
+    console.warn('[OTP] SMS credentials not configured — OTP delivery skipped.');
     return false;
   }
 

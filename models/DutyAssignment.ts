@@ -8,8 +8,8 @@ export interface IDutyAssignment extends Document {
   buddy_officer_name?: string;
   buddy_officer_phone?: string;
   duty_location: string;
-  latitude?: string;
-  longitude?: string;
+  latitude?: number;
+  longitude?: number;
   duty_start_time: Date;
   duty_end_time: Date;
   high_risk_area: boolean;
@@ -39,8 +39,8 @@ const DutyAssignmentSchema = new Schema<IDutyAssignment>(
     buddy_officer_name:  { type: String, default: undefined },
     buddy_officer_phone: { type: String, default: undefined },
     duty_location: { type: String, required: true },
-    latitude:  { type: String, default: undefined },
-    longitude: { type: String, default: undefined },
+    latitude:  { type: Number, default: undefined, min: [-90,  'Invalid latitude'],  max: [90,  'Invalid latitude']  },
+    longitude: { type: Number, default: undefined, min: [-180, 'Invalid longitude'], max: [180, 'Invalid longitude'] },
     duty_start_time: { type: Date, required: true, index: true },
     duty_end_time:   { type: Date, required: true },
     high_risk_area: { type: Boolean, default: false, index: true },

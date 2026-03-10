@@ -33,11 +33,10 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        if (newPassword.length < 6) {
-            return NextResponse.json(
-                { message: 'New password must be at least 6 characters long' },
-                { status: 400 }
-            );
+        const { validatePassword } = await import('@/lib/validate');
+        const pwErr = validatePassword(newPassword);
+        if (pwErr) {
+            return NextResponse.json({ success: false, message: pwErr }, { status: 400 });
         }
 
         // Get user with password field

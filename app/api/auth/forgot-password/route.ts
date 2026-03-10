@@ -24,7 +24,7 @@ async function sendOTPEmail(email: string, otp: string, name: string): Promise<b
   const from = process.env.SMTP_FROM || user;
 
   if (!host || !user || !pass) {
-    console.warn('[ForgotPW] SMTP not configured — OTP for testing:', otp);
+    console.warn('[ForgotPW] SMTP not configured — OTP email delivery skipped.');
     return false;
   }
 
@@ -113,8 +113,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, message: 'OTP and new password are required' }, { status: 400 });
       }
 
-      if (newPassword.length < 8) {
-        return NextResponse.json({ success: false, message: 'Password must be at least 8 characters' }, { status: 400 });
+      const { validatePassword } = await import('@/lib/validate');
+      const pwErr = validatePassword(newPassword);
+      if (pwErr) {
+        return NextResponse.json({ success: false, message: pwErr }, { status: 400 });
       }
 
       const stored = store.get(emailKey);

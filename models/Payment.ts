@@ -47,6 +47,8 @@ const PaymentSchema = new Schema<IPayment>(
     amount: {
       type: Number,
       required: true,
+      min: [1, 'Payment amount must be at least 1'],
+      max: [10000000, 'Payment amount must not exceed 10,000,000'],
     },
     currency: {
       type: String,

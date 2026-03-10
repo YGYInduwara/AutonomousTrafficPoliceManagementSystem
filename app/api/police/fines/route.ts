@@ -53,9 +53,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Add search filter if provided
+    // Add search filter if provided — escape special regex chars to prevent ReDoS
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escaped, 'i');
       query.$or = [
         { driver_name: searchRegex },
         { vehicle_number: searchRegex },
@@ -176,8 +177,8 @@ export async function POST(request: NextRequest) {
       violation_code: violation_id,
       violation_name: violationName,
       fine_amount: calculatedFineAmount,
-      latitude:  latitude  !== undefined ? String(latitude)  : undefined,
-      longitude: longitude !== undefined ? String(longitude) : undefined,
+      latitude:  latitude  !== undefined ? Number(latitude)  : undefined,
+      longitude: longitude !== undefined ? Number(longitude) : undefined,
       location_address: location_address || undefined,
       description:      description || undefined,
       licence_no:       licence_no   || undefined,

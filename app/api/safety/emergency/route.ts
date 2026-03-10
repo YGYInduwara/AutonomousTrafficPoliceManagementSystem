@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
           user_id: o._id,
           type: 'sos_received',
           title: `🚨 Emergency SOS — ${incidentLabel.toUpperCase()}`,
-          body: `${citizenName} needs urgent help. Incident: ${incidentLabel}. ${body.description ? 'Details: ' + body.description : ''} Location approx. ${station.distKm} km from your station.`,
+          body: `${citizenName} needs urgent help. Incident: ${incidentLabel}.${description ? ' Details: ' + description : ''} Location approx. ${station.distKm} km from your station.`,
           emergency_alert_id: alert._id as mongoose.Types.ObjectId,
         }))
       );
