@@ -372,7 +372,10 @@ export default function AnalyticsDashboard() {
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="false_fine_rate" type="number" name="False Fine Rate" unit="%" tick={{ fontSize: 11 }} />
                     <YAxis dataKey="complaint_rate" type="number" name="Complaint Rate" unit="%" tick={{ fontSize: 11 }} />
-                    <Tooltip cursor={{ strokeDasharray: '3 3' }} formatter={(value: any, name: string) => [`${Number(value).toFixed(1)}%`, name]} />
+                    <Tooltip
+                      cursor={{ strokeDasharray: '3 3' }}
+                      formatter={(value: any, name?: string) => [`${Number(value).toFixed(1)}%`, name ?? 'Value']}
+                    />
                     <Scatter name="Officers" data={filteredOfficers} fill="#ef4444" fillOpacity={0.7} />
                   </ScatterChart>
                 </ResponsiveContainer>

@@ -1,9 +1,6 @@
-import { Inter } from "next/font/google"
 import "./globals.css"
 import 'leaflet/dist/leaflet.css'
 import RootLayoutClient from './layout-client'
-
-const inter = Inter({ subsets: ["latin"] })
 
 export const metadata = {
   title: "ATPMS - Autonomous Traffic Police Management System",
@@ -17,7 +14,7 @@ export default function RootLayout({
 }) {
   return (
     <html suppressHydrationWarning>
-      <body className={inter.className} suppressHydrationWarning>
+      <body className="antialiased" suppressHydrationWarning>
         <RootLayoutClient>
           {children}
         </RootLayoutClient>

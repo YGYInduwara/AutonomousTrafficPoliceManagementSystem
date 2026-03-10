@@ -4,7 +4,7 @@ import connectDB from "@/lib/db";
 import User from "@/models/User";
 import { comparePasswords } from "@/lib/auth";
 
-export const authOptions: NextAuthOptions = {
+const authOptions: NextAuthOptions = {
     providers: [
         CredentialsProvider({
             name: "Credentials",

@@ -6,9 +6,10 @@ import { verifyToken } from '@/lib/auth';
 // GET duty assignment by ID
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const token = req.headers.get('authorization')?.replace('Bearer ', '');
 
     if (!token) {
@@ -22,7 +23,7 @@ export async function GET(
 
     await connectDB();
 
-    const assignment = await DutyAssignment.findById(params.id).populate(
+    const assignment = await DutyAssignment.findById(id).populate(
       'officer_id',
       'name email phone'
     );
@@ -50,9 +51,10 @@ export async function GET(
 // DELETE duty assignment
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const token = req.headers.get('authorization')?.replace('Bearer ', '');
 
     if (!token) {
@@ -66,7 +68,7 @@ export async function DELETE(
 
     await connectDB();
 
-    const assignment = await DutyAssignment.findByIdAndDelete(params.id);
+    const assignment = await DutyAssignment.findByIdAndDelete(id);
 
     if (!assignment) {
       return NextResponse.json(
