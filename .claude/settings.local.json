@@ -12,7 +12,8 @@
       "Bash(git add models/User.ts)",
       "Bash(npm install)",
       "Bash(git add app/layout.tsx)",
-      "Bash(grep -E \"^.*/app/\\(api|[a-z]+\\)/.*\\\\.\\(ts|tsx\\)$|^.*/models/.*\\\\.ts$\")"
+      "Bash(grep -E \"^.*/app/\\(api|[a-z]+\\)/.*\\\\.\\(ts|tsx\\)$|^.*/models/.*\\\\.ts$\")",
+      "Bash(powershell -Command \":*)"
     ],
     "additionalDirectories": [
       "\\tmp",

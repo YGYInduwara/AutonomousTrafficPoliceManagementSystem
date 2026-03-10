@@ -1,7 +1,8 @@
-﻿'use client'
+'use client'
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import AdminSidebar from '@/components/AdminSidebar';
 import {
   BarChart, Bar, LineChart, Line, AreaChart, Area, ScatterChart, Scatter, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ComposedChart,
@@ -36,7 +37,7 @@ export default function AnalyticsDashboard() {
   const [selectedOfficerDetail, setSelectedOfficerDetail] = useState<OfficerAnalytics | null>(null);
   const [showOfficerModal, setShowOfficerModal] = useState(false);
 
-  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• AUTH CHECK â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+  // AUTH CHECK
   useEffect(() => {
     const checkAuth = () => {
       const token = localStorage.getItem('token');
@@ -64,7 +65,7 @@ export default function AnalyticsDashboard() {
     checkAuth();
   }, [router]);
 
-  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• FETCH ANALYTICS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+  // FETCH ANALYTICS
   const fetchAnalytics = useCallback(async () => {
     if (!user) return;
 
@@ -100,7 +101,7 @@ export default function AnalyticsDashboard() {
     }
   }, [user, period, selectedOfficer, fetchAnalytics]);
 
-  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• HANDLERS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+  // HANDLERS
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -117,7 +118,7 @@ export default function AnalyticsDashboard() {
     setSelectedOfficerDetail(null);
   };
 
-  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• CALCULATIONS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+  // CALCULATIONS
   const departments = [...new Set(analyticsData.map((o) => o.department))];
   const filteredOfficers = selectedDepartment
     ? analyticsData.filter((o) => o.department === selectedDepartment)
@@ -146,14 +147,21 @@ export default function AnalyticsDashboard() {
   };
 
   const getTrendIcon = (trend: string) => {
-    switch (trend) {
-      case 'improving':
-        return 'ðŸ“ˆ';
-      case 'declining':
-        return 'ðŸ“‰';
-      default:
-        return 'â†’';
-    }
+    if (trend === 'improving') return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 text-xs font-bold rounded-full">
+        &#9650; Up
+      </span>
+    );
+    if (trend === 'declining') return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 text-xs font-bold rounded-full">
+        &#9660; Down
+      </span>
+    );
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-gray-100 text-gray-600 text-xs font-bold rounded-full">
+        &#8212; Stable
+      </span>
+    );
   };
 
   const getAccuracyColor = (rate: number) => {
@@ -175,78 +183,15 @@ export default function AnalyticsDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50/30">
-      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• SIDEBAR â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-      <aside
-        className={`fixed inset-y-0 left-0 w-72 bg-blue-950 transform ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        } lg:translate-x-0 transition-transform duration-300 z-50`}
-      >
-        <div className="flex flex-col h-full">
-          {/* Logo */}
-          <div className="p-6 border-b border-white/10">
-            <Link href="/admin/dashboard" className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden"><img src="/logo.png" alt="ATPMS" className="w-full h-full object-contain p-0.5" /></div>
-              <div>
-                <span className="text-white font-bold text-xl block">ATPMS</span>
-                <span className="text-blue-200/60 text-xs">Admin Portal</span>
-              </div>
-            </Link>
-          </div>
+      <AdminSidebar
+        user={user}
+        sidebarOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onLogout={handleLogout}
+      />
 
-          {/* User Info */}
-          <div className="p-6 border-b border-white/10">
-            <div className="flex items-center space-x-3">
-              <div className="w-12 h-12 bg-blue-800 rounded-full flex items-center justify-center">
-                <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                </svg>
-              </div>
-              <div>
-                <div className="text-white font-semibold">{user?.name}</div>
-                <div className="text-blue-200/60 text-sm capitalize">{user?.role}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Navigation */}
-          <nav className="flex-1 p-4 space-y-2">
-            <Link href="/admin/dashboard" className="flex items-center space-x-3 px-4 py-3 rounded-xl text-blue-200/70 hover:bg-white/10 transition-colors">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-              </svg>
-              <span>Dashboard</span>
-            </Link>
-
-            <button className="w-full flex items-center space-x-3 px-4 py-3 rounded-xl bg-white/10 text-white font-semibold">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-              </svg>
-              <span>Analytics</span>
-            </button>
-          </nav>
-
-          {/* Logout */}
-          <div className="p-4 border-t border-white/10">
-            <button
-              onClick={handleLogout}
-              className="w-full flex items-center space-x-2 px-4 py-3 bg-red-600/20 hover:bg-red-600/40 text-red-200 rounded-xl transition-colors font-medium"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-              <span>Logout</span>
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      {/* Mobile overlay */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
-      )}
-
-      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• MAIN CONTENT â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-      <main className="lg:ml-72">
+      {/* MAIN CONTENT */}
+      <main className="lg:ml-64">
         {/* Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-blue-100 shadow-sm">
           <div className="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4">
@@ -354,47 +299,81 @@ export default function AnalyticsDashboard() {
 
           {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-            {/* Accuracy Rate Chart */}
+            {/* Fines Issued by Officer */}
             <div className="bg-white rounded-2xl shadow-sm p-6">
-              <h3 className="text-lg font-bold text-blue-950 mb-4">Accuracy Rate by Officer</h3>
+              <h3 className="text-lg font-bold text-blue-950 mb-4">Fines Issued by Officer</h3>
               {analyticsLoading ? (
-                <div className="h-80 flex items-center justify-center text-blue-800/40">Loading...</div>
+                <div className="h-[300px] flex items-center justify-center text-blue-800/40">Loading...</div>
+              ) : filteredOfficers.length === 0 ? (
+                <div className="h-[300px] flex items-center justify-center text-blue-800/40 text-sm">No officer data available</div>
               ) : (
                 <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={filteredOfficers.slice(0, 10)}>
+                  <BarChart data={filteredOfficers.slice(0, 10)} margin={{ bottom: 60 }}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="officer_name" angle={-45} textAnchor="end" />
-                    <YAxis />
-                    <Tooltip formatter={(value: any) => `${value.toFixed(1)}%`} />
-                    <Bar
-                      dataKey="accuracy_rate"
-                      fill="#3b82f6"
-                      isAnimationActive={true}
-                      radius={[8, 8, 0, 0]}
-                    />
+                    <XAxis dataKey="officer_name" angle={-35} textAnchor="end" tick={{ fontSize: 11 }} interval={0} />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip formatter={(value: any) => [value, 'Fines Issued']} />
+                    <Bar dataKey="total_fines_issued" name="Fines Issued" fill="#3b82f6" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
             </div>
 
-            {/* Complaints Over Time */}
+            {/* Complaint Rate by Officer */}
             <div className="bg-white rounded-2xl shadow-sm p-6">
-              <h3 className="text-lg font-bold text-blue-950 mb-4">Complaint vs Fine Rates</h3>
+              <h3 className="text-lg font-bold text-blue-950 mb-4">Complaint Rate by Officer (%)</h3>
               {analyticsLoading ? (
-                <div className="h-80 flex items-center justify-center text-blue-800/40">Loading...</div>
+                <div className="h-[300px] flex items-center justify-center text-blue-800/40">Loading...</div>
+              ) : filteredOfficers.length === 0 ? (
+                <div className="h-[300px] flex items-center justify-center text-blue-800/40 text-sm">No officer data available</div>
+              ) : (
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={filteredOfficers.slice(0, 10)} margin={{ bottom: 60 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="officer_name" angle={-35} textAnchor="end" tick={{ fontSize: 11 }} interval={0} />
+                    <YAxis tickFormatter={(v: any) => `${v}%`} />
+                    <Tooltip formatter={(value: any) => [`${Number(value).toFixed(1)}%`, 'Complaint Rate']} />
+                    <Bar dataKey="complaint_rate" name="Complaint Rate" fill="#ef4444" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+
+            {/* Total Complaints by Officer */}
+            <div className="bg-white rounded-2xl shadow-sm p-6">
+              <h3 className="text-lg font-bold text-blue-950 mb-4">Total Complaints by Officer</h3>
+              {analyticsLoading ? (
+                <div className="h-[300px] flex items-center justify-center text-blue-800/40">Loading...</div>
+              ) : filteredOfficers.length === 0 ? (
+                <div className="h-[300px] flex items-center justify-center text-blue-800/40 text-sm">No officer data available</div>
+              ) : (
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={filteredOfficers.slice(0, 10)} margin={{ bottom: 60 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="officer_name" angle={-35} textAnchor="end" tick={{ fontSize: 11 }} interval={0} />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip formatter={(value: any) => [value, 'Complaints']} />
+                    <Bar dataKey="total_complaints" name="Complaints" fill="#f97316" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+
+            {/* False Fine Rate vs Complaint Rate (Scatter) */}
+            <div className="bg-white rounded-2xl shadow-sm p-6">
+              <h3 className="text-lg font-bold text-blue-950 mb-4">False Fine Rate vs Complaint Rate</h3>
+              {analyticsLoading ? (
+                <div className="h-[300px] flex items-center justify-center text-blue-800/40">Loading...</div>
+              ) : filteredOfficers.length === 0 ? (
+                <div className="h-[300px] flex items-center justify-center text-blue-800/40 text-sm">No officer data available</div>
               ) : (
                 <ResponsiveContainer width="100%" height={300}>
                   <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="false_fine_rate" name="False Fine Rate %" />
-                    <YAxis dataKey="complaint_rate" name="Complaint Rate %" />
-                    <Tooltip cursor={{ strokeDasharray: '3 3' }} />
-                    <Scatter
-                      name="Officers"
-                      data={filteredOfficers}
-                      fill="#ef4444"
-                      fillOpacity={0.6}
-                    />
+                    <XAxis dataKey="false_fine_rate" type="number" name="False Fine Rate" unit="%" tick={{ fontSize: 11 }} />
+                    <YAxis dataKey="complaint_rate" type="number" name="Complaint Rate" unit="%" tick={{ fontSize: 11 }} />
+                    <Tooltip cursor={{ strokeDasharray: '3 3' }} formatter={(value: any, name: string) => [`${Number(value).toFixed(1)}%`, name]} />
+                    <Scatter name="Officers" data={filteredOfficers} fill="#ef4444" fillOpacity={0.7} />
                   </ScatterChart>
                 </ResponsiveContainer>
               )}
@@ -441,7 +420,7 @@ export default function AnalyticsDashboard() {
                         <td className="px-6 py-4 font-semibold text-blue-950">{officer.complaint_rate.toFixed(1)}%</td>
                         <td className="px-6 py-4 font-semibold text-blue-950">{officer.total_fines_issued}</td>
                         <td className="px-6 py-4 font-semibold text-red-600">{officer.total_complaints}</td>
-                        <td className="px-6 py-4 text-2xl">{getTrendIcon(officer.trend)}</td>
+                        <td className="px-6 py-4">{getTrendIcon(officer.trend)}</td>
                         <td className="px-6 py-4 text-center">
                           <button
                             onClick={() => openOfficerDetails(officer)}
@@ -460,7 +439,7 @@ export default function AnalyticsDashboard() {
         </div>
       </main>
 
-      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• OFFICER DETAILS MODAL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+      {/* OFFICER DETAILS MODAL */}
       {showOfficerModal && selectedOfficerDetail && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">

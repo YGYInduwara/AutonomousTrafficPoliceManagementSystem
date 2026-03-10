@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import Link from 'next/link';
+import AdminSidebar from '@/components/AdminSidebar';
 
 /* ─── Icon helper ───────────────────────────────────────────────────────── */
 function Icon({ d, className = 'w-5 h-5' }: { d: string; className?: string }) {
@@ -30,39 +31,6 @@ const P = {
   license: 'M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2',
 };
 
-/* ─── Nav items (link-based — admin navigates to sub-pages) ─────────────── */
-const NAV_GROUPS = [
-  {
-    label: 'OVERVIEW',
-    items: [
-      { name: 'Dashboard',        href: '/admin/dashboard',        icon: P.home,    active: true },
-      { name: 'Analytics',        href: '/admin/analytics',        icon: P.chart },
-    ],
-  },
-  {
-    label: 'MANAGEMENT',
-    items: [
-      { name: 'Manage Officers',  href: '/admin/policemans',       icon: P.officer },
-      { name: 'Manage Lawyers',   href: '/admin/lawyers',          icon: P.scale },
-      { name: 'Duty Assignments', href: '/admin/duty-assignments', icon: P.clock },
-    ],
-  },
-  {
-    label: 'FINES & RECORDS',
-    items: [
-      { name: 'Manage Fines',     href: '/admin/fines',            icon: P.doc },
-      { name: 'All Fines',        href: '/admin/all-fines',        icon: P.check },
-      { name: 'Violation Map',    href: '/admin/locations',        icon: P.map },
-    ],
-  },
-  {
-    label: 'LICENSING',
-    items: [
-      { name: 'License Access',     href: '/admin/license-access',    icon: P.license },
-      { name: 'License Locations',  href: '/admin/license-locations', icon: P.map },
-    ],
-  },
-];
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -70,18 +38,9 @@ export default function AdminDashboard() {
   const [fines, setFines]         = useState<any[]>([]);
   const [loading, setLoading]     = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [clock, setClock]         = useState('');
   const [stats, setStats] = useState({
     totalFines: 0, totalAmount: 0, paidFines: 0, pendingFines: 0,
   });
-
-  useEffect(() => {
-    const tick = () =>
-      setClock(new Date().toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, []);
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -149,81 +108,12 @@ export default function AdminDashboard() {
     <div className="min-h-screen bg-gray-50 flex">
 
       {/* ──────────────────────── SIDEBAR ──────────────────────────────── */}
-      <aside
-        className={`fixed inset-y-0 left-0 w-64 bg-blue-950 flex flex-col z-50 transition-transform duration-300 ease-in-out
-          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
-      >
-        {/* Brand */}
-        <div className="px-5 py-5 border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-blue-700 rounded-xl flex items-center justify-center flex-shrink-0 shadow-lg shadow-blue-950/40">
-              <img src="/logo.png" alt="ATPMS" className="w-7 h-7 object-contain"
-                onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-            </div>
-            <div>
-              <p className="text-white font-black text-base leading-none tracking-tight">ATPMS</p>
-              <p className="text-blue-300 text-[11px] mt-0.5 font-medium">Admin Panel</p>
-            </div>
-          </div>
-        </div>
-
-        {/* User card */}
-        <div className="px-4 py-4 border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-3 p-3 bg-blue-900 rounded-xl">
-            <div className="w-10 h-10 bg-blue-700 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-              {user?.name?.charAt(0)?.toUpperCase() || 'A'}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-white text-sm font-semibold truncate">{user?.name || 'Administrator'}</p>
-              <p className="text-blue-300 text-[11px]">System Administrator</p>
-            </div>
-            <span className="w-2.5 h-2.5 bg-green-400 rounded-full flex-shrink-0 ring-2 ring-blue-950" />
-          </div>
-          <p className="text-center text-blue-300/60 text-xs font-mono mt-2.5 tabular-nums">{clock}</p>
-        </div>
-
-        {/* Nav */}
-        <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-5">
-          {NAV_GROUPS.map(group => (
-            <div key={group.label}>
-              <p className="text-blue-300/70 text-[10px] font-bold uppercase tracking-widest px-2 mb-1.5 select-none">
-                {group.label}
-              </p>
-              <div className="space-y-0.5">
-                {group.items.map(item => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setSidebarOpen(false)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left transition-all duration-150
-                      ${item.active
-                        ? 'bg-blue-700 text-white shadow-sm'
-                        : 'text-blue-200 hover:bg-blue-900 hover:text-white'}`}
-                  >
-                    <Icon d={item.icon} className="w-4 h-4 flex-shrink-0" />
-                    <span className="font-medium">{item.name}</span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        {/* Footer */}
-        <div className="px-3 pb-4 pt-3 border-t border-white/10 flex-shrink-0">
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors"
-          >
-            <Icon d={P.logout} className="w-4 h-4" />
-            <span className="font-medium">Sign Out</span>
-          </button>
-        </div>
-      </aside>
-
-      {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
-      )}
+      <AdminSidebar
+        user={user}
+        sidebarOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onLogout={handleLogout}
+      />
 
       {/* ──────────────────────── MAIN ─────────────────────────────────── */}
       <main className="flex-1 lg:ml-64 min-w-0 flex flex-col min-h-screen">

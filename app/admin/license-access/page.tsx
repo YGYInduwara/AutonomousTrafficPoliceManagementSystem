@@ -4,8 +4,7 @@ export const dynamic = 'force-dynamic';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import AdminSidebar from '@/components/AdminSidebar';
 
 interface LicenseAccess {
   id: string;
@@ -22,11 +21,19 @@ interface LicenseAccess {
 
 export default function LicenseAccessPage() {
   const router = useRouter();
+  const [user, setUser] = useState<any>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [licenses, setLicenses] = useState<LicenseAccess[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedLicense, setSelectedLicense] = useState<LicenseAccess | null>(null);
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    router.push('/login');
+  };
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -35,13 +42,14 @@ export default function LicenseAccessPage() {
       return;
     }
 
-    const user = localStorage.getItem('user');
-    if (user) {
-      const userData = JSON.parse(user);
+    const stored = localStorage.getItem('user');
+    if (stored) {
+      const userData = JSON.parse(stored);
       if (userData.role !== 'admin') {
         router.push('/');
         return;
       }
+      setUser(userData);
     }
 
     fetchLicenses();
@@ -107,10 +115,14 @@ export default function LicenseAccessPage() {
   const suspendedCount = licenses.filter((l) => l.status === 'suspended').length;
 
   return (
-    
-    <>
-      <Header />
-      <main className="min-h-screen bg-gradient-to-br from-blue-50 to-white py-8">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-white flex">
+      <AdminSidebar
+        user={user}
+        sidebarOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onLogout={handleLogout}
+      />
+      <main className="flex-1 lg:ml-64 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Page Header */}
           <div className="mb-8">
@@ -357,7 +369,6 @@ export default function LicenseAccessPage() {
           </div>
         )}
       </main>
-      <Footer />
-    </>
+    </div>
   );
 }
