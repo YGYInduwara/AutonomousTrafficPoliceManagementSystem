@@ -1317,16 +1317,17 @@ def summarize():
         if not data or 'text' not in data or not data['text'].strip():
             return jsonify({'error': 'text required'}), 400
         text = data['text'].strip()
+        # Flan-T5 works best with the "summarize:" instruction prefix
         summary = _generate(
-            f"Read all the messages below and write a detailed summary covering every key point raised:\n\n{text[:1500]}\n\nDetailed summary:",
-            max_new_tokens=250,
+            f"summarize: {text[:1400]}",
+            max_new_tokens=180,
         )
         return jsonify({'summary': summary}), 200
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 
-# ── Model Summarize (Flan-T5) — useModel.py-compatible endpoint ───────────────
+# ── Model Summarize (Flan-T5) — chat conversation summarization ───────────────
 @app.route('/api/model-summarize', methods=['POST'])
 def model_summarize():
     if not AI_AVAILABLE:
@@ -1335,11 +1336,14 @@ def model_summarize():
         data = request.get_json()
         if not data or 'document_text' not in data or not data['document_text'].strip():
             return jsonify({'error': 'document_text required'}), 400
-        text = data['document_text'].strip()
-        summary = _generate(
-            f"Read all the messages below and write a detailed summary covering every key point raised:\n\n{text[:1500]}\n\nDetailed summary:",
-            max_new_tokens=250,
+        text = data['document_text'].strip()[:1200]
+        # Use a descriptive instruction prompt so Flan-T5 understands the task.
+        # Generic "summarize:" works for news articles but not for chat dialogs.
+        prompt = (
+            f"Summarize the key points of this conversation between a citizen, "
+            f"a lawyer, and an AI legal assistant about a traffic fine case:\n\n{text}"
         )
+        summary = _generate(prompt, max_new_tokens=250)
         return jsonify({'summary': summary}), 200
     except Exception as e:
         return jsonify({'error': str(e)}), 500

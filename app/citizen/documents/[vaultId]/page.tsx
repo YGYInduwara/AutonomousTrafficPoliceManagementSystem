@@ -322,7 +322,7 @@ export default function CitizenDocumentsPage() {
               <div key={a._id} className="bg-white rounded-lg shadow-sm border border-gray-100 px-4 py-3 flex justify-between items-center">
                 <div>
                   <span className="text-sm font-medium text-gray-700">{a.actor_name}</span>
-                  <span className="text-sm text-gray-500"> — {ACTION_LABELS[a.action] || a.action}</span>
+                  <span className="text-sm text-gray-500"> - {ACTION_LABELS[a.action] || a.action}</span>
                   {a.target && <span className="text-sm text-gray-400"> "{a.target}"</span>}
                 </div>
                 <span className="text-xs text-gray-400">{new Date(a.createdAt).toLocaleString()}</span>

@@ -32,12 +32,6 @@ interface Comment {
   createdAt: string;
 }
 
-interface Template {
-  id: string;
-  label: string;
-  description: string;
-}
-
 interface ActivityEntry {
   _id: string;
   actor_name: string;
@@ -58,18 +52,17 @@ const ACTION_LABELS: Record<string, string> = {
   deleted_document:   'Deleted a document',
 };
 
-type Tab = 'documents' | 'evidence' | 'generate' | 'legal-assist' | 'comments' | 'activity';
+type Tab = 'documents' | 'evidence' | 'legal-assist' | 'comments' | 'activity';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'evidence',     label: 'Evidence Files' },
   { id: 'documents',    label: 'Legal Documents' },
-  { id: 'generate',     label: 'Generate (AI)' },
   { id: 'legal-assist', label: 'Legal Assist' },
   { id: 'comments',     label: 'Comments' },
   { id: 'activity',     label: 'Activity' },
 ];
 
-/* ─── Icon helper ───────────────────────────────────────────────────────── */
+/*  Icon helper  */
 function Icon({ d, className = 'w-5 h-5' }: { d: string; className?: string }) {
   return (
     <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -78,7 +71,7 @@ function Icon({ d, className = 'w-5 h-5' }: { d: string; className?: string }) {
   );
 }
 
-/* ─── SVG paths ─────────────────────────────────────────────────────────── */
+/*  SVG paths  */
 const P = {
   home:     'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
   chat:     'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z',
@@ -87,16 +80,14 @@ const P = {
   logout:   'M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1',
   shield:   'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4',
   ai:       'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z',
-  generate: 'M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7',
   comment:  'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z',
   activity: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
 };
 
-/* ─── Sidebar nav tabs with icons ───────────────────────────────────────── */
+/*  Sidebar nav tabs with icons  */
 const NAV_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'evidence',     label: 'Evidence Files',  icon: P.shield },
   { id: 'documents',    label: 'Legal Documents', icon: P.doc },
-  { id: 'generate',     label: 'Generate (AI)',   icon: P.generate },
   { id: 'legal-assist', label: 'Legal Assist',    icon: P.ai },
   { id: 'comments',     label: 'Comments',        icon: P.comment },
   { id: 'activity',     label: 'Activity',        icon: P.activity },
@@ -123,7 +114,6 @@ export default function LawyerDocumentsPage() {
   const [evidenceLoading, setEvidenceLoading] = useState(false);
 
   const [docs, setDocs]         = useState<LegalDoc[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<LegalDoc | null>(null);
@@ -133,13 +123,6 @@ export default function LawyerDocumentsPage() {
   const [newTitle, setNewTitle]     = useState('');
   const [newContent, setNewContent] = useState('');
   const [uploading, setUploading]   = useState(false);
-
-  // Generate state
-  const [templateType, setTemplateType] = useState('appeal_letter');
-  const [genContext, setGenContext]     = useState('');
-  const [genTitle, setGenTitle]         = useState('');
-  const [generating, setGenerating]     = useState(false);
-  const [generatedText, setGeneratedText] = useState('');
 
   // Legal Assist state
   const [legalQuestion, setLegalQuestion] = useState('');
@@ -193,16 +176,10 @@ export default function LawyerDocumentsPage() {
     if (data.success) setActivity(data.data);
   }, [vaultId]);
 
-  const fetchTemplates = useCallback(async () => {
-    const res  = await fetch('/api/documents/templates');
-    const data = await res.json();
-    if (data.success) setTemplates(data.data);
-  }, []);
-
   useEffect(() => {
     if (!token) return;
     setLoading(true);
-    Promise.all([fetchEvidence(), fetchDocs(), fetchComments(), fetchActivity(), fetchTemplates()])
+    Promise.all([fetchEvidence(), fetchDocs(), fetchComments(), fetchActivity()])
       .catch(() => setError('Failed to load data'))
       .finally(() => setLoading(false));
   }, [vaultId, token]);
@@ -210,16 +187,25 @@ export default function LawyerDocumentsPage() {
   async function handleUpload() {
     if (!newTitle.trim() || !newContent.trim()) return;
     setUploading(true);
-    const res  = await fetch(`/api/vaults/${vaultId}/documents`, {
-      method: 'POST', headers: authHeader,
-      body: JSON.stringify({ title: newTitle, content: newContent, auto_analyze: true }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      setNewTitle(''); setNewContent('');
-      await fetchDocs(); await fetchActivity();
-    } else setError(data.message || 'Upload failed');
-    setUploading(false);
+    setError('');
+    try {
+      const res  = await fetch(`/api/vaults/${vaultId}/documents`, {
+        method: 'POST', headers: authHeader,
+        body: JSON.stringify({ title: newTitle, content: newContent, auto_analyze: true }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setNewTitle(''); setNewContent('');
+        await fetchDocs();
+        await fetchActivity();
+      } else {
+        setError(data.message || 'Upload failed');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed — please try again');
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function handleAnalyze(docId: string) {
@@ -233,24 +219,6 @@ export default function LawyerDocumentsPage() {
       setSelectedDoc(prev => prev?._id === docId ? { ...prev, analysis: data.data.analysis } : prev);
     } else setError(data.message || 'Analysis failed');
     setAnalyzing(null);
-  }
-
-  async function handleGenerate() {
-    if (!genContext.trim()) return;
-    setGenerating(true); setGeneratedText('');
-    const res  = await fetch('/api/documents/generate', {
-      method: 'POST', headers: authHeader,
-      body: JSON.stringify({
-        vault_id: vaultId, template_type: templateType,
-        context: genContext, title: genTitle || undefined,
-      }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      setGeneratedText(data.data.content);
-      await fetchActivity();
-    } else setError(data.message || 'Document generation failed');
-    setGenerating(false);
   }
 
   async function handleLegalAssist() {
@@ -674,12 +642,6 @@ export default function LawyerDocumentsPage() {
                                     <span className="text-xs text-gray-400">{doc.analysis.word_count} words</span>
                                   )}
                                 </div>
-                                {doc.analysis.insights && (
-                                  <p className="text-gray-600 text-xs"><span className="font-semibold">Insights:</span> {doc.analysis.insights}</p>
-                                )}
-                                {doc.analysis.recommendations && (
-                                  <p className="text-gray-600 text-xs"><span className="font-semibold">Recommendation:</span> {doc.analysis.recommendations}</p>
-                                )}
                               </div>
                             )}
 
@@ -706,64 +668,6 @@ export default function LawyerDocumentsPage() {
               </div>
             );
           })()}
-
-          {/* ── GENERATE TAB ───────────────────────────────────────────────── */}
-          {tab === 'generate' && (
-            <div className="space-y-5">
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                <h2 className="font-bold text-blue-950 mb-1">AI Document Generation</h2>
-                <p className="text-xs text-gray-400 mb-5">
-                  Generate legal documents from templates. The document is saved to this vault automatically.
-                </p>
-
-                <div className="mb-4">
-                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Template Type</label>
-                  <select value={templateType} onChange={e => setTemplateType(e.target.value)}
-                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
-                    {templates.map(t => (
-                      <option key={t.id} value={t.id}>{t.label} — {t.description}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="mb-4">
-                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Document Title (optional)</label>
-                  <input value={genTitle} onChange={e => setGenTitle(e.target.value)}
-                    placeholder="Leave blank for auto-generated title"
-                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
-                </div>
-
-                <div className="mb-5">
-                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Case Context / Key Details</label>
-                  <textarea value={genContext} onChange={e => setGenContext(e.target.value)}
-                    placeholder="Describe the case: client name, violation details, fine amount, grounds for appeal, etc."
-                    rows={5}
-                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
-                </div>
-
-                <button onClick={handleGenerate} disabled={generating || !genContext.trim()}
-                  className="bg-emerald-600 text-white text-sm px-6 py-2.5 rounded-xl hover:bg-emerald-700 disabled:opacity-50 font-semibold transition-colors">
-                  {generating ? 'Generating document…' : 'Generate Document'}
-                </button>
-              </div>
-
-              {generatedText && (
-                <div className="bg-white rounded-2xl shadow-sm border border-emerald-200 p-6">
-                  <div className="flex justify-between items-center mb-3">
-                    <h3 className="font-bold text-gray-800">Generated Document</h3>
-                    <button onClick={() => navigator.clipboard?.writeText(generatedText)}
-                      className="text-xs text-emerald-600 border border-emerald-200 px-3 py-1 rounded-lg hover:bg-emerald-50 font-medium">
-                      Copy to clipboard
-                    </button>
-                  </div>
-                  <div className="bg-gray-50 rounded-xl p-4 text-sm text-gray-700 whitespace-pre-wrap max-h-96 overflow-y-auto border border-gray-100">
-                    {generatedText}
-                  </div>
-                  <p className="text-xs text-gray-400 mt-2 italic">This is a draft — copy the text above and upload it via the Documents tab to add it to the Evidence Vault.</p>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* ── LEGAL ASSIST TAB ───────────────────────────────────────────── */}
           {tab === 'legal-assist' && (
@@ -851,7 +755,7 @@ export default function LawyerDocumentsPage() {
             </div>
           )}
 
-          {/* ── ACTIVITY TAB ───────────────────────────────────────────────── */}
+          {/*  ACTIVITY TAB  */}
           {tab === 'activity' && (
             <div className="space-y-2">
               {activity.length === 0 && (

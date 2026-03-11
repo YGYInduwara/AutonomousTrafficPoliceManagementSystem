@@ -285,7 +285,7 @@ export default function LawyerDashboard() {
         body: JSON.stringify({ question: assistQuestion.trim() }),
       });
       const d = await res.json();
-      if (d.success) setAssistAnswer(d.answer || d.data?.answer || '');
+      if (d.success) setAssistAnswer(d.response || d.answer || '');
       else setAssistError(d.message || 'Failed to get answer.');
     } catch { setAssistError('Network error.'); }
     finally { setAssistLoading(false); }

@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     await Notification.create({
       user_id: new mongoose.Types.ObjectId(decoded.userId),
       type: 'emergency_dispatched',
-      title: 'Emergency — Nearest Station Notified',
+      title: 'Emergency.. Nearest Station Notified !',
       body: `Your SOS has been routed to ${station.name} Police Station (${station.division} Division), approximately ${station.distKm} km from your location. Call them directly: ${station.phone_mobile}${station.phone_office ? ' / ' + station.phone_office : ''}.`,
       emergency_alert_id: alert._id as mongoose.Types.ObjectId,
     });
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
         stationOfficers.map(o => ({
           user_id: o._id,
           type: 'sos_received',
-          title: `🚨 Emergency SOS — ${incidentLabel.toUpperCase()}`,
+          title: `🚨 Emergency SOS :: ${incidentLabel.toUpperCase()}`,
           body: `${citizenName} needs urgent help. Incident: ${incidentLabel}.${description ? ' Details: ' + description : ''} Location approx. ${station.distKm} km from your station.`,
           emergency_alert_id: alert._id as mongoose.Types.ObjectId,
         }))

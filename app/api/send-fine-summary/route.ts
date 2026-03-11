@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
     }
 
     const smsResult = await smsResponse.json();
-    console.log('✅ Fine summary SMS sent successfully');
+    console.log(' Fine summary SMS sent successfully');
 
     return NextResponse.json<ApiResponse>({
       success: true,
@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('❌ Exception in /api/send-fine-summary:', error);
+    console.error(' Exception in /api/send-fine-summary:', error);
     return NextResponse.json<ApiResponse>({
       success: false,
       message: error instanceof Error ? error.message : 'Internal Server Error',

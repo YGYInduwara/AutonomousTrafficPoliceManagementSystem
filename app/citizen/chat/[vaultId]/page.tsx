@@ -66,7 +66,12 @@ export default function CitizenChatPage() {
   const [sending, setSending]         = useState(false);
   const [error, setError]             = useState('');
   const [summarizing, setSummarizing] = useState(false);
-  const [summaryData, setSummaryData] = useState<{ citizen: string; lawyer: string; ai: string } | null>(null);
+  const [summaryData, setSummaryData] = useState<{
+    full: string | null;
+    citizen: string;
+    lawyer: string;
+    ai: string;
+  } | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [aiMode, setAiMode]           = useState(false);
@@ -206,7 +211,15 @@ export default function CitizenChatPage() {
     try {
       const res  = await fetch(`/api/chat/${vaultId}/summary`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
-      if (data.success) { setSummaryData({ citizen: data.citizenSummary, lawyer: data.lawyerSummary, ai: data.aiSummary }); setShowSummary(true); }
+      if (data.success) {
+        setSummaryData({
+          full:    data.fullSummary   ?? null,
+          citizen: data.citizenMessages,
+          lawyer:  data.lawyerMessages,
+          ai:      data.aiMessages,
+        });
+        setShowSummary(true);
+      }
       else setError(data.message || 'Failed to summarize');
     } catch { setError('Failed to generate summary.'); }
     finally  { setSummarizing(false); }
@@ -653,6 +666,31 @@ export default function CitizenChatPage() {
             </div>
 
             <div className="overflow-y-auto flex-1 p-5 space-y-4">
+
+              {/* ── Primary: AI-generated full conversation summary ── */}
+              {summaryData.full ? (
+                <div className="rounded-xl border-2 border-blue-300 overflow-hidden">
+                  <div className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-blue-700 to-blue-600">
+                    <svg className="w-4 h-4 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                    <span className="text-white text-xs font-bold uppercase tracking-wider">AI Summary</span>
+                    <span className="ml-auto text-blue-200 text-xs">Flan-T5 · Full Conversation</span>
+                  </div>
+                  <p className="px-4 py-3 text-sm text-blue-950 leading-relaxed whitespace-pre-line bg-blue-50">{summaryData.full}</p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700 flex items-center gap-2">
+                  <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  AI summary unavailable (Flask offline). Showing message breakdown below.
+                </div>
+              )}
+
+              {/* ── Secondary: per-role message breakdown ── */}
+              <p className="text-xs font-semibold text-blue-800/40 uppercase tracking-wider px-1">Message Breakdown</p>
+
               <div className="rounded-xl border border-blue-100 overflow-hidden">
                 <div className="flex items-center gap-2 px-4 py-2 bg-blue-950">
                   <svg className="w-4 h-4 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -662,6 +700,7 @@ export default function CitizenChatPage() {
                 </div>
                 <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">{summaryData.citizen}</p>
               </div>
+
               <div className="rounded-xl border border-blue-100 overflow-hidden">
                 <div className="flex items-center gap-2 px-4 py-2 bg-blue-800">
                   <svg className="w-4 h-4 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -671,6 +710,7 @@ export default function CitizenChatPage() {
                 </div>
                 <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">{summaryData.lawyer}</p>
               </div>
+
               <div className="rounded-xl border border-blue-100 overflow-hidden">
                 <div className="flex items-center gap-2 px-4 py-2 bg-blue-600">
                   <svg className="w-4 h-4 text-blue-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -680,11 +720,12 @@ export default function CitizenChatPage() {
                 </div>
                 <p className="px-4 py-3 text-sm text-blue-900 leading-relaxed whitespace-pre-line bg-blue-50">{summaryData.ai}</p>
               </div>
+
             </div>
 
             <div className="px-5 pb-5 pt-3 border-t border-blue-100 flex items-center gap-3 flex-shrink-0">
               <button
-                onClick={() => speak(`Citizen messages: ${summaryData.citizen}. Lawyer messages: ${summaryData.lawyer}. AI Legal Assistant: ${summaryData.ai}`)}
+                onClick={() => speak(summaryData.full ?? `Citizen: ${summaryData.citizen}. Lawyer: ${summaryData.lawyer}. AI: ${summaryData.ai}`)}
                 className="flex items-center gap-2 px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-sm font-semibold transition-colors border border-blue-200"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

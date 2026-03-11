@@ -29,7 +29,7 @@ export default function AnalyticsDashboard() {
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
 
   // Filter state
-  const [period, setPeriod] = useState('last_month');
+  const [period, setPeriod] = useState('all_time');
   const [selectedOfficer, setSelectedOfficer] = useState<string>('');
   const [selectedDepartment, setSelectedDepartment] = useState<string>('');
 
@@ -225,9 +225,10 @@ export default function AnalyticsDashboard() {
                   onChange={(e) => setPeriod(e.target.value)}
                   className="w-full px-4 py-2 bg-blue-50 border-2 border-transparent rounded-xl text-blue-950 focus:border-blue-950 focus:bg-white focus:outline-none"
                 >
-                  <option value="last_month">Last Month</option>
-                  <option value="last_quarter">Last Quarter</option>
-                  <option value="last_year">Last Year</option>
+                  <option value="all_time">All Time</option>
+                  <option value="last_month">Last 30 Days</option>
+                  <option value="last_quarter">Last 90 Days</option>
+                  <option value="last_year">Last 365 Days</option>
                 </select>
               </div>
 

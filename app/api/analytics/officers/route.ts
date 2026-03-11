@@ -11,7 +11,7 @@ import mongoose from 'mongoose';
 
 // Simple in-memory cache for analytics (1 hour TTL)
 const analyticsCache = new Map<string, { data: any; timestamp: number }>();
-const CACHE_TTL = 60 * 60 * 1000; // 1 hour
+const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 // GET /api/analytics/officers — get officer performance metrics
 export async function GET(request: NextRequest) {
@@ -51,18 +51,19 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Calculate date range
+    // Calculate date range (rolling windows so current data is always included)
     const now = new Date();
-    let startDate = new Date();
+    let startDate = new Date(0); // epoch = all time default
     let endDate = now;
 
     if (period === 'last_month') {
-      startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      endDate = new Date(now.getFullYear(), now.getMonth(), 0);
+      startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     } else if (period === 'last_quarter') {
-      startDate = new Date(now.getFullYear(), now.getMonth() - 3, 1);
+      startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
     } else if (period === 'last_year') {
-      startDate = new Date(now.getFullYear() - 1, 0, 1);
+      startDate = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
+    } else if (period === 'all_time') {
+      startDate = new Date(0);
     } else if (period === 'custom' && start_date && end_date) {
       startDate = new Date(start_date);
       endDate = new Date(end_date);
@@ -129,7 +130,7 @@ export async function GET(request: NextRequest) {
 
             // Build verdict timeline (by month)
             verdicts.forEach((v) => {
-              const verdictDate = new Date(v.issued_at);
+              const verdictDate = new Date(v.pronounced_at);
               const monthKey = verdictDate.toISOString().substring(0, 7); // YYYY-MM
 
               if (!verdictTimeline[monthKey]) {
@@ -202,6 +203,7 @@ export async function GET(request: NextRequest) {
         const violationCounts: Record<string, { name: string; count: number }> = {};
         fines.forEach((fine) => {
           const code = fine.violation_code;
+          if (!code) return;
           if (!violationCounts[code]) {
             violationCounts[code] = {
               name: fine.violation_name || 'Unknown',

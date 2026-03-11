@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     const decoded = verifyToken(token);
     if (!decoded) return NextResponse.json({ success: false, message: 'Invalid token' }, { status: 401 });
 
-    // ── SOS clusters (last 180 days) ───────────────────────────────────────
+    // SOS clusters (last 180 days) 
     const since = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000);
     const alerts = await EmergencyAlert.find({
       latitude:  { $exists: true, $ne: null },
@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
                 : 'safe',
     }));
 
-    // ── High-risk duty zones ────────────────────────────────────────────────
+    //  High-risk duty zones 
     const now = new Date();
     const rawDuty = await DutyAssignment.find({
       high_risk_area: true,
@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
       }))
       .filter((d) => !isNaN(d.lat) && !isNaN(d.lng));
 
-    // ── Recent SOS alerts (non-citizen roles see locations; citizens see own) ─
+    //  Recent SOS alerts (non-citizen roles see locations; citizens see own) 
     let recent_alerts: object[] = [];
     if (['admin', 'police', 'court_staff'].includes(decoded.role)) {
       const raw = await EmergencyAlert.find({
@@ -123,7 +123,7 @@ export async function GET(request: NextRequest) {
       }));
     }
 
-    // ── Police stations (always returned, for all authenticated roles) ───────
+    //  Police stations (always returned, for all authenticated roles) 
     const police_stations = POLICE_STATIONS.map((ps) => ({
       id: ps.id,
       name: ps.name,

@@ -42,7 +42,7 @@ export async function GET(
   }
 }
 
-// DELETE /api/vaults/[vaultId]/documents/[docId] — delete a document (uploader or admin only)
+// DELETE /api/vaults/[vaultId]/documents/[docId] - delete a document (uploader or admin only)
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ vaultId: string; docId: string }> }
