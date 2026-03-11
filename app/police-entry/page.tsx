@@ -2,12 +2,13 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import ChatBubble from './components/ChatBubble';
 import SpeakerSelector from './components/SpeakerSelector';
 import LanguageToggle from './components/LanguageToggle';
 import RecorderControls from './components/RecorderControls';
 import { exportToPdf } from './components/ConversationExport';
-import ModuleNavbar from '@/components/ModuleNavbar';
+import AdminSidebar from '@/components/AdminSidebar';
 
 interface ConversationMessage {
   speaker: string;
@@ -17,6 +18,7 @@ interface ConversationMessage {
 }
 
 export default function PoliceEntryPage() {
+  const router = useRouter();
   const [officerName, setOfficerName] = useState('');
   const [caseNumber, setCaseNumber] = useState('');
   const [location, setLocation] = useState('');
@@ -27,6 +29,9 @@ export default function PoliceEntryPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [sessionId, setSessionId] = useState('');
   const [interimText, setInterimText] = useState('');
+  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<any>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -37,6 +42,27 @@ export default function PoliceEntryPage() {
   useEffect(() => {
     setSessionId(`PE-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`);
   }, []);
+
+  // Auth guard — require admin login
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    const userData = localStorage.getItem('user');
+    if (!token || !userData) {
+      router.push('/login');
+      return;
+    }
+    try {
+      const parsedUser = JSON.parse(userData);
+      if (parsedUser.role !== 'admin') {
+        router.push('/login');
+        return;
+      }
+      setUser(parsedUser);
+      setAuthChecked(true);
+    } catch {
+      router.push('/login');
+    }
+  }, [router]);
 
   // Keep refs in sync
   useEffect(() => {
@@ -221,8 +247,17 @@ export default function PoliceEntryPage() {
     }
   };
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#0f172a] flex items-center justify-center">
+        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#0f172a] text-white">
+    <div className="min-h-screen bg-[#0f172a] text-white flex">
+      <div className="flex-1 lg:ml-64 min-w-0">
       {/* Print styles */}
       <style jsx global>{`
         @media print {
@@ -237,14 +272,24 @@ export default function PoliceEntryPage() {
         }
       `}</style>
 
-      {/* Navbar */}
-      <div className="no-print">
-        <ModuleNavbar />
-      </div>
+      {/* Admin Sidebar */}
+      <AdminSidebar
+        user={user}
+        sidebarOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onLogout={() => {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          router.push('/login');
+        }}
+      />
 
       {/* Header */}
       <div className="no-print bg-[#0f2847] border-b border-white/10 px-6 py-3">
         <div className="max-w-5xl mx-auto flex items-center gap-4">
+          <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-white/10">
+            <svg className="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
           <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-xl">
             🎙️
           </div>
@@ -368,6 +413,7 @@ export default function PoliceEntryPage() {
         <div className="no-print text-center text-xs text-gray-600">
           Session: {sessionId}
         </div>
+      </div>
       </div>
     </div>
   );

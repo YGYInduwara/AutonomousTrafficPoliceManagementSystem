@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Menu,
@@ -27,10 +27,32 @@ export default function TrafficLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
   const [currentTime, setCurrentTime] = useState<string>("");
   const [alertCount, setAlertCount] = useState(0);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  // Auth guard — require admin login
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    const userData = localStorage.getItem('user');
+    if (!token || !userData) {
+      router.push('/login');
+      return;
+    }
+    try {
+      const user = JSON.parse(userData);
+      if (user.role !== 'admin') {
+        router.push('/login');
+        return;
+      }
+      setAuthChecked(true);
+    } catch {
+      router.push('/login');
+    }
+  }, [router]);
 
   useEffect(() => {
     // Load sidebar state from localStorage
@@ -103,6 +125,14 @@ export default function TrafficLayout({
   ];
 
   const isActive = (href: string) => pathname === href;
+
+  if (!authChecked) {
+    return (
+      <div className="flex h-screen bg-[#0a1628] items-center justify-center">
+        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#0ea5e9]"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-[#0a1628]">

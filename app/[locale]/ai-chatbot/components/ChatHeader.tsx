@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import ModuleNavbar from '@/components/ModuleNavbar';
 
 interface ChatHeaderProps {
   onToggleSidebar: () => void;
@@ -11,7 +10,6 @@ interface ChatHeaderProps {
 export default function ChatHeader({ onToggleSidebar, sidebarOpen }: ChatHeaderProps) {
   return (
     <div>
-      <ModuleNavbar />
       <div className="bg-[#0f2847] border-b border-white/10 px-6 py-3">
         <div className="flex items-center gap-4">
           <button

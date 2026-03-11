@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import ModuleNavbar from '@/components/ModuleNavbar';
+import { useRouter } from 'next/navigation';
+import AdminSidebar from '@/components/AdminSidebar';
 import { exportToPdf } from '../components/ConversationExport';
 
 interface ConversationMessage {
@@ -25,10 +26,35 @@ interface PoliceEntry {
 }
 
 export default function PoliceEntryHistoryPage() {
+  const router = useRouter();
   const [entries, setEntries] = useState<PoliceEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedEntry, setSelectedEntry] = useState<PoliceEntry | null>(null);
   const [search, setSearch] = useState('');
+  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<any>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Auth guard — require admin login
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    const userData = localStorage.getItem('user');
+    if (!token || !userData) {
+      router.push('/login');
+      return;
+    }
+    try {
+      const parsedUser = JSON.parse(userData);
+      if (parsedUser.role !== 'admin') {
+        router.push('/login');
+        return;
+      }
+      setUser(parsedUser);
+      setAuthChecked(true);
+    } catch {
+      router.push('/login');
+    }
+  }, [router]);
 
   const fetchEntries = useCallback(async () => {
     try {
@@ -75,13 +101,34 @@ export default function PoliceEntryHistoryPage() {
     archived: 'bg-gray-500/20 text-gray-400 border-gray-500/30',
   };
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#0f172a] flex items-center justify-center">
+        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#0f172a] text-white">
-      <ModuleNavbar />
+    <div className="min-h-screen bg-[#0f172a] text-white flex">
+      <AdminSidebar
+        user={user}
+        sidebarOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onLogout={() => {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          router.push('/login');
+        }}
+      />
+      <div className="flex-1 lg:ml-64 min-w-0">
 
       {/* Header */}
       <div className="bg-[#0f2847] border-b border-white/10 px-6 py-3">
         <div className="max-w-6xl mx-auto flex items-center gap-4">
+          <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-white/10">
+            <svg className="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
           <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-xl">
             📋
           </div>
@@ -267,6 +314,7 @@ export default function PoliceEntryHistoryPage() {
             ))}
           </div>
         )}
+      </div>
       </div>
     </div>
   );
