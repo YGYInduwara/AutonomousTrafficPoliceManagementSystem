@@ -6,10 +6,12 @@ import '@/models/Fine';
 import '@/models/User';
 import { verifyToken } from '@/lib/auth';
 import mongoose from 'mongoose';
+import Anthropic from '@anthropic-ai/sdk';
 
 const FLASK_API_URL = process.env.FLASK_API_URL || 'http://localhost:5000';
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-// POST /api/chat/[vaultId]/ai-reply — lawyer-only: generate reply via AttorneyWise GPT-2
+// POST /api/chat/[vaultId]/ai-reply — lawyer-only: generate reply via Claude
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ vaultId: string }> }
@@ -54,37 +56,42 @@ export async function POST(
       .limit(10)
       .lean();
 
-    const conversationHistory = recentMessages
-      .reverse()
-      .map((m: any) => `${m.sender_role === 'lawyer' ? 'Lawyer' : 'Citizen'}: ${m.content}`)
-      .join('\n');
-
     const fine = (vault as any).fine_id as any;
     const citizen = (vault as any).citizen_id as any;
 
-    const context =
-      `Client: ${citizen?.name || 'Unknown'} | Violation: ${fine?.violation_name || 'Traffic violation'} | ` +
-      `Fine: LKR ${Number(fine?.fine_amount || 0).toLocaleString()} | Status: ${(vault as any).status}\n` +
-      (conversationHistory || '(No prior messages — this is the first reply)');
+    // Build conversation history for Claude
+    const history = recentMessages.reverse().map((m: any) => ({
+      role: m.sender_role === 'lawyer' ? 'assistant' : 'user',
+      content: m.content as string,
+    }));
 
-    // Call AttorneyWise Flask GPT-2 generate-reply endpoint
-    const flaskRes = await fetch(`${FLASK_API_URL}/api/generate-reply`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ context }),
-      signal: AbortSignal.timeout(30000), // GPT-2 can be slow
+    // Ensure conversation starts with a user message (Claude requirement)
+    const filteredHistory = history.length > 0 && history[0].role === 'assistant'
+      ? history.slice(1)
+      : history;
+
+    const systemPrompt =
+      `You are an expert Sri Lankan traffic law lawyer assistant helping draft professional replies to a client.
+Case details:
+- Client: ${citizen?.name || 'Unknown'}
+- Violation: ${fine?.violation_name || 'Traffic violation'}
+- Fine amount: LKR ${Number(fine?.fine_amount || 0).toLocaleString()}
+- Case status: ${(vault as any).status}
+
+Write a concise, professional lawyer reply in plain English. Be empathetic, factual, and focused on Sri Lankan traffic law. Do not use legalese jargon. Keep the reply under 150 words.`;
+
+    const response = await anthropic.messages.create({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 300,
+      system: systemPrompt,
+      messages: filteredHistory.length > 0
+        ? filteredHistory
+        : [{ role: 'user', content: 'Please introduce yourself and ask about my legal issue.' }],
     });
 
-    const flaskData = await flaskRes.json();
+    const reply = (response.content[0] as any).text?.trim() || '';
 
-    if (!flaskRes.ok) {
-      return NextResponse.json(
-        { success: false, message: flaskData.error || 'Flask AI reply service unavailable' },
-        { status: flaskRes.status }
-      );
-    }
-
-    return NextResponse.json({ success: true, suggestion: flaskData.reply }, { status: 200 });
+    return NextResponse.json({ success: true, suggestion: reply }, { status: 200 });
   } catch (error) {
     console.error('POST /api/chat/ai-reply error:', error);
     return NextResponse.json(

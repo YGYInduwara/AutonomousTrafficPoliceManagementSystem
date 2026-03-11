@@ -6,7 +6,8 @@
       "Bash(find 'e:/Web App Codes/AutonomousTrafficPoliceManagementSystem/models' -type f -name *.ts)",
       "Bash(grep -r \"accuracy_rate\\\\|false_fine\\\\|complaint_rate\" 'e:/Web App Codes/AutonomousTrafficPoliceManagementSystem' --include=*.ts --include=*.tsx -l)",
       "Skill(claude-api)",
-      "Skill(claude-api:*)"
+      "Skill(claude-api:*)",
+      "Bash(npm install:*)"
     ]
   }
 }
