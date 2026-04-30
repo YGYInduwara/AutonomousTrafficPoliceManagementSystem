@@ -16,7 +16,7 @@ Table of Contents
 11.	API Surface
 12.	Database Collections
 13.	Testing
-14.	Deployment — Private Cloud
+14.	Deployment - Private Cloud
 15.	Cross-Module Integration Boundaries
 16.	Performance Targets and Achieved
 17.	Known Limitations
