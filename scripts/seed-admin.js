@@ -14,7 +14,7 @@ require('dotenv').config({ path: '.env.local' });
 // MONGODB CONNECTION
 // ============================================================================
 
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://tbandara295:12345@cluster0.lxxbaar.mongodb.net/ATPMS?appName=Cluster0';
+const MONGODB_URI = process.env.MONGODB_URI;
 
 async function connectDB() {
   try {

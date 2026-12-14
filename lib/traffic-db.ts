@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-const MONGODB_URI = process.env.TRAFFIC_MONGODB_URI || 'mongodb+srv://trafficUser:200109Dexler@cluster0.of0sctz.mongodb.net/traffic_management?appName=Cluster0';
+const MONGODB_URI = process.env.TRAFFIC_MONGODB_URI;
 const DB_NAME = 'traffic_management';
 
 let cachedConnection: mongoose.Connection | null = null;

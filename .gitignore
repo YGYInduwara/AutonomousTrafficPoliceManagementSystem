@@ -53,3 +53,6 @@ flask_session/
 __pycache__/
 *.pyc
 *.pyo
+
+.claude/settings.local.json
+.venv/
